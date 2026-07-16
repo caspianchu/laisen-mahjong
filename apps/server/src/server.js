@@ -3,17 +3,31 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MahjongMatch, mockAgentDecision } from "../../../packages/game-engine/src/index.js";
+import { HistoryStore, historyRecord } from "./history-store.js";
 
 const webRoot = fileURLToPath(new URL("../../web/", import.meta.url));
 const port = Number(process.env.PORT || 3000);
+const historyPath = process.env.HISTORY_PATH || fileURLToPath(new URL("../../../.data/matches.json", import.meta.url));
+const history = await new HistoryStore(historyPath).load();
 let match = new MahjongMatch({ seed: Number(process.env.MATCH_SEED || 20260716) });
+let metadata = createMetadata();
 let timer;
+
+function createMetadata() {
+  const createdAt = new Date().toISOString();
+  return { id: `match-${createdAt.replace(/\D/g, "").slice(0, 17)}-${Math.random().toString(36).slice(2, 7)}`, roundNumber: 1, createdAt };
+}
+
+async function persistMatch() {
+  await history.upsert(historyRecord(match, metadata));
+}
 
 function startLoop() {
   clearInterval(timer);
   timer = setInterval(async () => {
     clearInterval(timer);
     const advanced = await match.stepIsolated(mockAgentDecision, { timeoutMs: 120 });
+    await persistMatch();
     if (advanced) startLoop();
   }, 420);
 }
@@ -26,8 +40,17 @@ function json(response, status, body) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
   if (url.pathname === "/api/state" && request.method === "GET") return json(response, 200, match.snapshot());
+  if (url.pathname === "/api/history" && request.method === "GET") return json(response, 200, { matches: history.list() });
+  if (url.pathname.startsWith("/api/history/") && request.method === "GET") {
+    const id = decodeURIComponent(url.pathname.slice("/api/history/".length));
+    const record = history.get(id);
+    return record ? json(response, 200, record) : json(response, 404, { error: "match_not_found" });
+  }
   if (url.pathname === "/api/matches" && request.method === "POST") {
+    await persistMatch();
     match = new MahjongMatch({ seed: Number(url.searchParams.get("seed") || Date.now()) });
+    metadata = createMetadata();
+    await persistMatch();
     startLoop();
     return json(response, 201, match.snapshot());
   }
@@ -56,6 +79,7 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, () => {
+  persistMatch().catch((error) => console.error("Failed to persist initial match", error));
   startLoop();
   console.log(`Mahjong Arena running at http://localhost:${port}`);
 });

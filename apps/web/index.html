@@ -10,7 +10,7 @@
 <body>
   <header>
     <div><span class="live">● LIVE</span><h1>MAHJONG <i>AI ARENA</i></h1></div>
-    <button id="restart">新开一场</button>
+    <div class="header-actions"><button id="history-button" class="secondary">历史对局</button><button id="restart">新开一场</button></div>
   </header>
   <main>
     <section class="scoreboard" id="scoreboard" aria-label="选手积分"></section>
@@ -28,6 +28,10 @@
       </aside>
     </section>
     <section id="result" class="result hidden"></section>
+    <section id="history-panel" class="history-panel hidden" aria-label="历史对局">
+      <div class="history-header"><div><small>ARCHIVE</small><h2>历史对局</h2></div><button id="history-close" class="secondary">关闭</button></div>
+      <div class="history-layout"><div id="history-list" class="history-list"></div><div id="replay" class="replay"><p>选择一场对局查看权威事件时间线。</p></div></div>
+    </section>
   </main>
   <footer>规则：简化竞技麻将 · 上帝视角 · Mock 决策器 · 固定种子可复现</footer>
   <script type="module" src="/app.js"></script>

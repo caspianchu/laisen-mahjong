@@ -21,4 +21,6 @@ npm start
 - `apps/server`: Node HTTP server that advances the match and validates actions.
 - `apps/web`: dependency-free responsive spectator UI.
 
+Completed and in-progress match timelines are atomically persisted to `.data/matches.json`. The spectator UI exposes a history drawer backed by `GET /api/history` and `GET /api/history/:id`; each detail record contains the authority event stream and final settlement for replay.
+
 The browser only renders server snapshots. Each automated decision runs in a disposable worker with a hard timeout; a hung or malformed agent is terminated and replaced by deterministic fallback play. `POST /api/actions` demonstrates the same legality gate used by automated play; rejected actions are appended to the event log. This MVP uses `simple-arena-v1`, a deliberately simplified shape-scoring ruleset rather than full tournament mahjong.

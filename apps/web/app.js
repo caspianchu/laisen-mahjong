@@ -2,6 +2,9 @@ const scoreboard = document.querySelector("#scoreboard");
 const table = document.querySelector("#table");
 const feed = document.querySelector("#feed");
 const result = document.querySelector("#result");
+const historyPanel = document.querySelector("#history-panel");
+const historyList = document.querySelector("#history-list");
+const replay = document.querySelector("#replay");
 const seatNames = ["东", "南", "西", "北"];
 
 function render(state) {
@@ -46,5 +49,31 @@ document.querySelector("#restart").addEventListener("click", async () => {
   await fetch(`/api/matches?seed=${Math.floor(Math.random() * 999999)}`, { method: "POST" });
   refresh();
 });
+
+function eventCopy(event, players) {
+  const player = event.seat === undefined ? "系统" : players.find((item) => item.seat === event.seat)?.name || `席位 ${event.seat}`;
+  const action = event.type === "discard" ? `打出 ${event.tileLabel}` : event.type === "draw" ? "摸牌" : event.type === "fallback" ? `托管（${event.reason}）` : event.type === "match_started" ? "创建牌局" : event.type === "match_finished" ? "完成结算" : event.type === "action_rejected" ? `拒绝动作（${event.reason}）` : event.type;
+  return { player, action };
+}
+
+async function showReplay(id) {
+  const response = await fetch(`/api/history/${encodeURIComponent(id)}`);
+  const record = await response.json();
+  replay.innerHTML = `<div class="replay-title"><small>${record.id}</small><h3>第 ${record.roundNumber} 局 · SEED ${record.seed}</h3><span>${record.status === "finished" ? "已结束" : "进行中"} · ${record.eventCount} 个事件</span></div>
+    ${record.rankings?.length ? `<ol class="mini-ranking">${record.rankings.map((row) => `<li><b>${row.rank}</b><span>${row.name}</span><strong>${row.score.toLocaleString()}</strong></li>`).join("")}</ol>` : ""}
+    <div class="timeline">${record.events.map((event) => { const copy = eventCopy(event, record.players); return `<article><i>${event.sequence}</i><div><b>${copy.player}</b><span>${copy.action}</span></div><small>巡目 ${event.turn}</small></article>`; }).join("")}</div>`;
+}
+
+async function openHistory() {
+  historyPanel.classList.remove("hidden");
+  const response = await fetch("/api/history");
+  const { matches } = await response.json();
+  historyList.innerHTML = matches.length ? matches.map((item) => `<button class="history-item" data-id="${item.id}"><b>${item.status === "finished" ? "已结束" : "进行中"} · 第 ${item.roundNumber} 局</b><span>SEED ${item.seed} · ${item.eventCount} 事件</span><small>${new Date(item.createdAt).toLocaleString()}</small></button>`).join("") : "<p>还没有历史对局。</p>";
+  historyList.querySelectorAll("[data-id]").forEach((button) => button.addEventListener("click", () => showReplay(button.dataset.id)));
+  if (matches[0]) showReplay(matches[0].id);
+}
+
+document.querySelector("#history-button").addEventListener("click", openHistory);
+document.querySelector("#history-close").addEventListener("click", () => historyPanel.classList.add("hidden"));
 refresh();
 setInterval(refresh, 500);
