@@ -23,6 +23,27 @@ test("bad output uses deterministic fallback and never stalls", () => {
   assert.equal(first.events.some((event) => event.type === "fallback"), true);
 });
 
+test("a truly hanging decider is terminated and deterministically delegated", async () => {
+  const match = new MahjongMatch({ seed: 77 });
+  const startedAt = Date.now();
+  const advanced = await match.stepIsolated(() => { while (true) {} }, { timeoutMs: 40 });
+  assert.equal(advanced, true);
+  assert.ok(Date.now() - startedAt < 500, "isolated timeout should return control promptly");
+  assert.equal(match.turn, 1);
+  const fallback = match.events.find((event) => event.type === "fallback");
+  assert.equal(fallback.reason, "timeout");
+  assert.equal(match.events.at(-1).source, "fallback");
+});
+
+test("isolated mock decisions remain reproducible", async () => {
+  const play = async () => {
+    const match = new MahjongMatch({ seed: 123 });
+    while (await match.stepIsolated(undefined, { timeoutMs: 200 }));
+    return match.rankings;
+  };
+  assert.deepEqual(await play(), await play());
+});
+
 test("fixed seed produces the same settlement", () => {
   const first = new MahjongMatch({ seed: 2026 }).run();
   const second = new MahjongMatch({ seed: 2026 }).run();

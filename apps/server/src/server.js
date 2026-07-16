@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MahjongMatch } from "../../../packages/game-engine/src/index.js";
+import { MahjongMatch, mockAgentDecision } from "../../../packages/game-engine/src/index.js";
 
 const webRoot = fileURLToPath(new URL("../../web/", import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -11,8 +11,10 @@ let timer;
 
 function startLoop() {
   clearInterval(timer);
-  timer = setInterval(() => {
-    if (!match.step((context) => match.mockDecision(context))) clearInterval(timer);
+  timer = setInterval(async () => {
+    clearInterval(timer);
+    const advanced = await match.stepIsolated(mockAgentDecision, { timeoutMs: 120 });
+    if (advanced) startLoop();
   }, 420);
 }
 

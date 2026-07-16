@@ -21,4 +21,4 @@ npm start
 - `apps/server`: Node HTTP server that advances the match and validates actions.
 - `apps/web`: dependency-free responsive spectator UI.
 
-The browser only renders server snapshots. `POST /api/actions` demonstrates the same legality gate used by automated play; rejected actions are appended to the event log. This MVP uses `simple-arena-v1`, a deliberately simplified shape-scoring ruleset rather than full tournament mahjong.
+The browser only renders server snapshots. Each automated decision runs in a disposable worker with a hard timeout; a hung or malformed agent is terminated and replaced by deterministic fallback play. `POST /api/actions` demonstrates the same legality gate used by automated play; rejected actions are appended to the event log. This MVP uses `simple-arena-v1`, a deliberately simplified shape-scoring ruleset rather than full tournament mahjong.

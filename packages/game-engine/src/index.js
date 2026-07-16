@@ -1,6 +1,26 @@
 import { createWall, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
+import { runIsolatedDecision } from "./isolated-decision.js";
 
 export { handValue, INITIAL_SCORE, RULES_VERSION, tileLabel } from "./rules.js";
+
+export function mockAgentDecision({ hand, player, random }) {
+  if (random() > player.strength) {
+    return random() < 0.08
+      ? { type: "pass" }
+      : { type: "discard", tile: hand[Math.floor(random() * hand.length)] };
+  }
+  const counts = new Map();
+  for (const tile of hand) counts.set(tile, (counts.get(tile) || 0) + 1);
+  const tile = [...hand].sort((a, b) => {
+    const isolatedA = counts.get(a) === 1 ? 1 : 0;
+    const isolatedB = counts.get(b) === 1 ? 1 : 0;
+    if (isolatedA !== isolatedB) return isolatedB - isolatedA;
+    const honorA = a >= 27 ? 1 : 0;
+    const honorB = b >= 27 ? 1 : 0;
+    return honorB - honorA || b - a;
+  })[0];
+  return { type: "discard", tile };
+}
 
 export function seededRandom(seed) {
   let state = (Number(seed) || 1) >>> 0;
@@ -96,10 +116,37 @@ export class MahjongMatch {
     return true;
   }
 
+  async stepIsolated(decider = mockAgentDecision, { timeoutMs = 100 } = {}) {
+    if (this.status !== "playing") return false;
+    const player = this.players[this.currentSeat];
+    const drawn = this.wall.pop();
+    player.hand.push(drawn);
+    player.hand.sort((a, b) => a - b);
+    this.log("draw", { seat: player.seat, playerId: player.id });
+
+    // Random values are consumed in the authority process before isolation so
+    // a worker timeout cannot change the deterministic seed sequence.
+    const randomValues = Array.from({ length: 16 }, () => this.random());
+    const result = await runIsolatedDecision(decider, {
+      hand: [...player.hand],
+      player: { id: player.id, seat: player.seat, strength: player.strength },
+      turn: this.turn
+    }, { timeoutMs, randomValues });
+    let decision = result.decision;
+    const valid = result.ok && decision && decision.type === "discard" && player.hand.includes(decision.tile);
+    if (!valid) {
+      const reason = result.reason || (result.ok ? "invalid_output" : "agent_error");
+      if (result.error) this.log("agent_error", { seat: player.seat, reason: result.error });
+      const tile = this.fallbackTile(player.hand);
+      this.log("fallback", { seat: player.seat, playerId: player.id, reason, tile, tileLabel: tileLabel(tile) });
+      decision = { type: "discard", tile, source: "fallback" };
+    }
+    this.applyAction(player.seat, decision);
+    return true;
+  }
+
   mockDecision({ hand, player, random }) {
-    // Stronger agents more often discard the least shape-efficient tile.
-    if (random() > player.strength) return random() < 0.08 ? { type: "pass" } : { type: "discard", tile: hand[Math.floor(random() * hand.length)] };
-    return { type: "discard", tile: this.fallbackTile(hand) };
+    return mockAgentDecision({ hand, player, random });
   }
 
   fallbackTile(hand) {
