@@ -23,4 +23,6 @@ npm start
 
 Completed and in-progress match timelines are atomically persisted to `.data/matches.json`. The spectator UI exposes a history drawer backed by `GET /api/history` and `GET /api/history/:id`; each detail record contains the authority event stream and final settlement for replay.
 
+Viewer presence uses anonymous client-generated session IDs and a strict 60-second heartbeat window; the server deduplicates sessions and never invents viewers. Social capture controls render exportable 9:16 and 16:9 SVG result cards without sending match data to another service.
+
 The browser only renders server snapshots. Each automated decision runs in a disposable worker with a hard timeout; a hung or malformed agent is terminated and replaced by deterministic fallback play. `POST /api/actions` demonstrates the same legality gate used by automated play; rejected actions are appended to the event log. This MVP uses `simple-arena-v1`, a deliberately simplified shape-scoring ruleset rather than full tournament mahjong.

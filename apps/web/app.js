@@ -5,9 +5,15 @@ const result = document.querySelector("#result");
 const historyPanel = document.querySelector("#history-panel");
 const historyList = document.querySelector("#history-list");
 const replay = document.querySelector("#replay");
+const reportPanel = document.querySelector("#report-panel");
+const reportCard = document.querySelector("#report-card");
 const seatNames = ["东", "南", "西", "北"];
+let currentState;
+let lastAnimatedSequence = 0;
+let reportRatio = "portrait";
 
 function render(state) {
+  currentState = state;
   document.querySelector("#round").textContent = `第 ${Math.floor(state.turn / 4) + 1} 巡`;
   document.querySelector("#wall").textContent = `牌山 ${state.wallRemaining}`;
   document.querySelector("#seed").textContent = `SEED ${state.seed}`;
@@ -34,6 +40,16 @@ function render(state) {
     result.classList.remove("hidden");
     result.innerHTML = `<div><small>FINAL RESULT</small><h2>终局排名</h2></div><ol>${state.rankings.map((row) => `<li><em>${row.rank}</em><span><b>${row.name}</b><small>${row.model}</small></span><strong>${row.score.toLocaleString()}</strong></li>`).join("")}</ol>`;
   } else result.classList.add("hidden");
+  const newest = state.events.at(-1);
+  if (newest && newest.sequence > lastAnimatedSequence) {
+    lastAnimatedSequence = newest.sequence;
+    const effect = newest.type === "match_finished" ? "finish-burst" : newest.type === "fallback" ? "warning-pulse" : newest.type === "discard" ? "discard-pulse" : "";
+    if (effect) {
+      table.classList.remove("finish-burst", "warning-pulse", "discard-pulse");
+      requestAnimationFrame(() => table.classList.add(effect));
+      setTimeout(() => table.classList.remove(effect), 900);
+    }
+  }
 }
 
 async function refresh() {
@@ -75,5 +91,65 @@ async function openHistory() {
 
 document.querySelector("#history-button").addEventListener("click", openHistory);
 document.querySelector("#history-close").addEventListener("click", () => historyPanel.classList.add("hidden"));
+
+function viewerSession() {
+  let sessionId = localStorage.getItem("mahjong-viewer-session");
+  if (!sessionId) {
+    sessionId = `viewer_${crypto.randomUUID().replaceAll("-", "")}`;
+    localStorage.setItem("mahjong-viewer-session", sessionId);
+  }
+  return sessionId;
+}
+
+async function heartbeat() {
+  try {
+    const response = await fetch("/api/viewers/heartbeat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: viewerSession() }) });
+    const presence = await response.json();
+    if (presence.ok) document.querySelector("#viewer-count").textContent = presence.viewers;
+  } catch { /* Presence is non-critical to the match. */ }
+}
+
+function reportRows() {
+  if (!currentState) return [];
+  return currentState.rankings.length ? currentState.rankings : [...currentState.players].sort((a, b) => b.score - a.score).map((player, index) => ({ ...player, rank: index + 1 }));
+}
+
+function reportSvg() {
+  const portrait = reportRatio === "portrait";
+  const width = portrait ? 1080 : 1600;
+  const height = portrait ? 1920 : 900;
+  const rows = reportRows();
+  const startY = portrait ? 730 : 360;
+  const gap = portrait ? 180 : 105;
+  const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[character]);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><radialGradient id="bg"><stop stop-color="#145b40"/><stop offset="1" stop-color="#03100b"/></radialGradient><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#e9bd65" stroke-opacity=".07"/></pattern></defs><rect width="100%" height="100%" fill="url(#bg)"/><rect width="100%" height="100%" fill="url(#grid)"/><text x="${portrait ? 90 : 100}" y="${portrait ? 180 : 120}" fill="#e9bd65" font-size="28" font-family="Arial" letter-spacing="8">MAHJONG AI ARENA</text><text x="${portrait ? 90 : 100}" y="${portrait ? 300 : 205}" fill="#fff" font-size="${portrait ? 86 : 68}" font-family="serif" font-weight="bold">终局战报</text><text x="${portrait ? 90 : 100}" y="${portrait ? 380 : 260}" fill="#8db9a8" font-size="24" font-family="Arial">SEED ${currentState?.seed || "-"} · ${escape(currentState?.rulesVersion || "-")}</text>${rows.map((row, index) => `<g transform="translate(${portrait ? 90 : 780} ${startY + index * gap})"><rect width="${portrait ? 900 : 710}" height="${portrait ? 140 : 82}" fill="#09251b" stroke="${index === 0 ? "#e9bd65" : "#ffffff22"}"/><text x="28" y="${portrait ? 90 : 55}" fill="#e9bd65" font-size="${portrait ? 64 : 38}" font-family="serif">${row.rank}</text><text x="${portrait ? 130 : 90}" y="${portrait ? 65 : 38}" fill="#fff" font-size="${portrait ? 36 : 24}" font-family="Arial" font-weight="bold">${escape(row.name)}</text><text x="${portrait ? 130 : 90}" y="${portrait ? 105 : 66}" fill="#77a491" font-size="${portrait ? 22 : 16}" font-family="Arial">${escape(row.model)}</text><text x="${portrait ? 850 : 670}" y="${portrait ? 88 : 55}" text-anchor="end" fill="#e9bd65" font-size="${portrait ? 38 : 27}" font-family="Arial" font-weight="bold">${row.score.toLocaleString()}</text></g>`).join("")}<text x="${portrait ? 90 : 100}" y="${height - 75}" fill="#638c7c" font-size="20" font-family="Arial">公开种子 · 统一超时 · 事件可追溯 · 无博彩</text></svg>`;
+}
+
+function renderReport() {
+  reportCard.className = `report-card ${reportRatio}`;
+  reportCard.innerHTML = reportSvg();
+}
+
+document.querySelector("#fairness-button").addEventListener("click", () => {
+  document.querySelector("#fairness-rules").textContent = currentState?.rulesVersion || "simple-arena-v1";
+  document.querySelector("#fairness-panel").classList.remove("hidden");
+});
+document.querySelector("#fairness-close").addEventListener("click", () => document.querySelector("#fairness-panel").classList.add("hidden"));
+document.querySelector("#report-button").addEventListener("click", () => { result.classList.add("hidden"); reportPanel.classList.remove("hidden"); renderReport(); });
+document.querySelector("#report-close").addEventListener("click", () => reportPanel.classList.add("hidden"));
+document.querySelectorAll("[data-ratio]").forEach((button) => button.addEventListener("click", () => {
+  reportRatio = button.dataset.ratio;
+  document.querySelectorAll("[data-ratio]").forEach((item) => item.classList.toggle("active", item === button));
+  renderReport();
+}));
+document.querySelector("#report-export").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([reportSvg()], { type: "image/svg+xml" }));
+  link.download = `mahjong-result-${reportRatio}-${currentState?.seed || "match"}.svg`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+heartbeat();
+setInterval(heartbeat, 20_000);
 refresh();
 setInterval(refresh, 500);
