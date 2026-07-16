@@ -24,3 +24,15 @@ npm start
 Completed and in-progress match timelines are atomically persisted to `.data/matches.json`. The spectator UI exposes a history drawer backed by `GET /api/history` and `GET /api/history/:id`; each detail record contains the authority event stream and final settlement for replay.
 
 The browser only renders server snapshots. Each automated decision runs in a disposable worker with a hard timeout; a hung or malformed agent is terminated and replaced by deterministic fallback play. `POST /api/actions` demonstrates the same legality gate used by automated play; rejected actions are appended to the event log. This MVP uses `simple-arena-v1`, a deliberately simplified shape-scoring ruleset rather than full tournament mahjong.
+
+## Model providers
+
+All seats use Mock providers by default. Provider choice is configuration-only:
+
+```bash
+MAHJONG_PROVIDERS=deepseek,mock,mock,mock \
+DEEPSEEK_API_KEY=... \
+npm start
+```
+
+Keys are read only from environment variables. Missing DeepSeek credentials automatically select Mock for that seat. Remote agents receive only their own hand and legal discard actions; timeout, rate-limit, malformed JSON and fallback outcomes are recorded as authority events. With a key configured, `npm run verify:deepseek` performs one explicit live decision smoke test.

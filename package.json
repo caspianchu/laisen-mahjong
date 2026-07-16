@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node apps/server/src/server.js",
     "test": "node --test",
-    "simulate": "node apps/server/src/simulate.js"
+    "simulate": "node apps/server/src/simulate.js",
+    "verify:deepseek": "node apps/server/src/verify-deepseek.js"
   },
   "engines": { "node": ">=20" }
 }

@@ -145,6 +145,55 @@ export class MahjongMatch {
     return true;
   }
 
+  async stepWithProvider(provider, { timeoutMs = 8000 } = {}) {
+    if (this.status !== "playing") return false;
+    const player = this.players[this.currentSeat];
+    const drawn = this.wall.pop();
+    player.hand.push(drawn);
+    player.hand.sort((a, b) => a - b);
+    this.log("draw", { seat: player.seat, playerId: player.id });
+    const context = {
+      protocolVersion: 1,
+      rulesVersion: RULES_VERSION,
+      seat: player.seat,
+      turn: this.turn,
+      hand: [...player.hand],
+      legalActions: [{ type: "discard", tiles: [...new Set(player.hand)] }]
+    };
+    const controller = new AbortController();
+    let rejectTimeout;
+    const timeout = new Promise((_resolve, reject) => { rejectTimeout = reject; });
+    const timer = setTimeout(() => {
+      controller.abort();
+      const error = new Error("provider request timed out");
+      error.code = "timeout";
+      rejectTimeout(error);
+    }, timeoutMs);
+    const startedAt = Date.now();
+    let decision;
+    let failure;
+    try {
+      decision = await Promise.race([provider.decide(context, { signal: controller.signal }), timeout]);
+    } catch (error) {
+      failure = { reason: error.code || (controller.signal.aborted ? "timeout" : "provider_error"), message: error.message };
+    } finally {
+      clearTimeout(timer);
+    }
+    const valid = !failure && decision?.type === "discard" && player.hand.includes(decision.tile);
+    if (!valid) {
+      const reason = failure?.reason || "invalid_output";
+      const tile = this.fallbackTile(player.hand);
+      this.log("provider_result", { seat: player.seat, playerId: player.id, provider: provider.id, outcome: "fallback", reason, latencyMs: Date.now() - startedAt });
+      this.log("fallback", { seat: player.seat, playerId: player.id, reason, tile, tileLabel: tileLabel(tile), provider: provider.id });
+      decision = { type: "discard", tile, source: `fallback:${provider.id}` };
+    } else {
+      this.log("provider_result", { seat: player.seat, playerId: player.id, provider: provider.id, outcome: "accepted", latencyMs: Date.now() - startedAt, summary: decision.summary || "" });
+      decision = { ...decision, source: provider.id };
+    }
+    this.applyAction(player.seat, decision);
+    return true;
+  }
+
   mockDecision({ hand, player, random }) {
     return mockAgentDecision({ hand, player, random });
   }
