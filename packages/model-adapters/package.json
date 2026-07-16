@@ -1,0 +1,6 @@
+{
+  "name": "@mahjong/model-adapters",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.js"
+}

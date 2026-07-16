@@ -44,6 +44,27 @@ test("isolated mock decisions remain reproducible", async () => {
   assert.deepEqual(await play(), await play());
 });
 
+test("remote provider receives only its own information view", async () => {
+  const match = new MahjongMatch({ seed: 45 });
+  let received;
+  const provider = { id: "test-remote", decide: async (context) => { received = context; return { type: "discard", tile: context.hand[0], summary: "test" }; } };
+  await match.stepWithProvider(provider, { timeoutMs: 100 });
+  assert.equal(received.seat, 0);
+  assert.equal(received.hand.length, 14);
+  assert.equal("players" in received, false);
+  assert.equal("wall" in received, false);
+  assert.equal(match.events.some((event) => event.type === "provider_result" && event.outcome === "accepted"), true);
+});
+
+test("provider timeout is observable and falls back without stalling", async () => {
+  const match = new MahjongMatch({ seed: 46 });
+  const provider = { id: "slow", decide: (_context, { signal }) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(Object.assign(new Error("late"), { code: "timeout" })))) };
+  await match.stepWithProvider(provider, { timeoutMs: 25 });
+  assert.equal(match.turn, 1);
+  assert.equal(match.events.find((event) => event.type === "provider_result").reason, "timeout");
+  assert.equal(match.events.find((event) => event.type === "fallback").provider, "slow");
+});
+
 test("fixed seed produces the same settlement", () => {
   const first = new MahjongMatch({ seed: 2026 }).run();
   const second = new MahjongMatch({ seed: 2026 }).run();

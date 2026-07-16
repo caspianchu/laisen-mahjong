@@ -5,12 +5,14 @@ import { fileURLToPath } from "node:url";
 import { MahjongMatch, mockAgentDecision } from "../../../packages/game-engine/src/index.js";
 import { HistoryStore, historyRecord } from "./history-store.js";
 import { ViewerTracker } from "./viewer-tracker.js";
+import { providersFromEnv } from "../../../packages/model-adapters/src/index.js";
 
 const webRoot = fileURLToPath(new URL("../../web/", import.meta.url));
 const port = Number(process.env.PORT || 3000);
 const historyPath = process.env.HISTORY_PATH || fileURLToPath(new URL("../../../.data/matches.json", import.meta.url));
 const history = await new HistoryStore(historyPath).load();
 const viewers = new ViewerTracker();
+const providers = providersFromEnv();
 let match = new MahjongMatch({ seed: Number(process.env.MATCH_SEED || 20260716) });
 let metadata = createMetadata();
 let timer;
@@ -28,7 +30,13 @@ function startLoop() {
   clearInterval(timer);
   timer = setInterval(async () => {
     clearInterval(timer);
-    const advanced = await match.stepIsolated(mockAgentDecision, { timeoutMs: 120 });
+    const provider = providers[match.currentSeat];
+    let advanced;
+    if (provider.kind === "mock") {
+      advanced = await match.stepIsolated(mockAgentDecision, { timeoutMs: 120 });
+    } else {
+      advanced = await match.stepWithProvider(provider, { timeoutMs: Number(process.env.MODEL_TIMEOUT_MS || 8000) });
+    }
     await persistMatch();
     if (advanced) startLoop();
   }, 420);
@@ -42,6 +50,7 @@ function json(response, status, body) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
   if (url.pathname === "/api/state" && request.method === "GET") return json(response, 200, match.snapshot());
+  if (url.pathname === "/api/providers" && request.method === "GET") return json(response, 200, { providers: providers.map(({ id, kind }) => ({ id, kind })) });
   if (url.pathname === "/api/viewers" && request.method === "GET") return json(response, 200, viewers.count());
   if (url.pathname === "/api/viewers/heartbeat" && request.method === "POST") {
     let raw = "";
