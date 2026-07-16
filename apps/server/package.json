@@ -1,0 +1,5 @@
+{
+  "name": "@mahjong/server",
+  "private": true,
+  "type": "module"
+}

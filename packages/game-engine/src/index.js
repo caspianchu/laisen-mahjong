@@ -1,0 +1,147 @@
+import { createWall, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
+
+export { handValue, INITIAL_SCORE, RULES_VERSION, tileLabel } from "./rules.js";
+
+export function seededRandom(seed) {
+  let state = (Number(seed) || 1) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle(items, random) {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(random() * (index + 1));
+    [items[index], items[target]] = [items[target], items[index]];
+  }
+  return items;
+}
+
+const DEFAULT_PLAYERS = [
+  { id: "qwen", name: "青云", model: "Qwen Mock", strength: 0.78 },
+  { id: "deepseek", name: "深思", model: "DeepSeek Mock", strength: 0.88 },
+  { id: "kimi", name: "月影", model: "Kimi Mock", strength: 0.7 },
+  { id: "ernie", name: "文心", model: "ERNIE Mock", strength: 0.62 }
+];
+
+export class MahjongMatch {
+  constructor({ seed = 20260716, players = DEFAULT_PLAYERS } = {}) {
+    if (players.length !== 4) throw new Error("A match requires exactly four players");
+    this.seed = Number(seed);
+    this.random = seededRandom(seed);
+    this.wall = shuffle(createWall(), this.random);
+    this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], discard: [] }));
+    this.turn = 0;
+    this.currentSeat = 0;
+    this.status = "playing";
+    this.events = [];
+    this.rankings = [];
+    for (let round = 0; round < 13; round += 1) {
+      for (const player of this.players) player.hand.push(this.wall.pop());
+    }
+    for (const player of this.players) player.hand.sort((a, b) => a - b);
+    this.log("match_started", { seed: this.seed, rulesVersion: RULES_VERSION });
+  }
+
+  log(type, detail) {
+    this.events.push({ sequence: this.events.length + 1, turn: this.turn, type, ...detail });
+  }
+
+  applyAction(seat, action) {
+    if (this.status !== "playing") return this.reject(seat, "match_finished", action);
+    if (seat !== this.currentSeat) return this.reject(seat, "not_your_turn", action);
+    const player = this.players[seat];
+    if (!action || action.type !== "discard") return this.reject(seat, "unsupported_action", action);
+    const index = player.hand.indexOf(action.tile);
+    if (index < 0) return this.reject(seat, "tile_not_in_hand", action);
+    player.hand.splice(index, 1);
+    player.discard.push(action.tile);
+    this.log("discard", { seat, playerId: player.id, tile: action.tile, tileLabel: tileLabel(action.tile), source: action.source || "agent" });
+    this.turn += 1;
+    this.currentSeat = (this.currentSeat + 1) % 4;
+    if (this.wall.length < 4 || this.turn >= MAX_TURNS) this.finish();
+    return { ok: true };
+  }
+
+  reject(seat, reason, action) {
+    this.log("action_rejected", { seat, reason, action: action || null });
+    return { ok: false, reason };
+  }
+
+  step(decider) {
+    if (this.status !== "playing") return false;
+    const player = this.players[this.currentSeat];
+    const drawn = this.wall.pop();
+    player.hand.push(drawn);
+    player.hand.sort((a, b) => a - b);
+    this.log("draw", { seat: player.seat, playerId: player.id });
+
+    let decision;
+    try {
+      decision = decider?.({ hand: [...player.hand], player: { ...player, hand: undefined }, turn: this.turn, random: this.random });
+    } catch (error) {
+      this.log("agent_error", { seat: player.seat, reason: error.message });
+    }
+    const valid = decision && decision.type === "discard" && player.hand.includes(decision.tile);
+    if (!valid) {
+      const reason = decision ? "invalid_output" : "timeout";
+      const tile = this.fallbackTile(player.hand);
+      this.log("fallback", { seat: player.seat, playerId: player.id, reason, tile, tileLabel: tileLabel(tile) });
+      decision = { type: "discard", tile, source: "fallback" };
+    }
+    this.applyAction(player.seat, decision);
+    return true;
+  }
+
+  mockDecision({ hand, player, random }) {
+    // Stronger agents more often discard the least shape-efficient tile.
+    if (random() > player.strength) return random() < 0.08 ? { type: "pass" } : { type: "discard", tile: hand[Math.floor(random() * hand.length)] };
+    return { type: "discard", tile: this.fallbackTile(hand) };
+  }
+
+  fallbackTile(hand) {
+    const counts = new Map();
+    for (const tile of hand) counts.set(tile, (counts.get(tile) || 0) + 1);
+    return [...hand].sort((a, b) => {
+      const isolatedA = counts.get(a) === 1 ? 1 : 0;
+      const isolatedB = counts.get(b) === 1 ? 1 : 0;
+      if (isolatedA !== isolatedB) return isolatedB - isolatedA;
+      const honorA = a >= 27 ? 1 : 0;
+      const honorB = b >= 27 ? 1 : 0;
+      return honorB - honorA || b - a;
+    })[0];
+  }
+
+  finish() {
+    this.status = "finished";
+    const values = this.players.map((player) => handValue(player.hand));
+    const average = Math.round(values.reduce((sum, value) => sum + value, 0) / 4);
+    this.players.forEach((player, index) => { player.score += values[index] - average; });
+    this.rankings = [...this.players]
+      .sort((a, b) => b.score - a.score || a.seat - b.seat)
+      .map((player, index) => ({ rank: index + 1, seat: player.seat, id: player.id, name: player.name, model: player.model, score: player.score }));
+    this.log("match_finished", { rankings: this.rankings });
+  }
+
+  run(decider = (context) => this.mockDecision(context)) {
+    while (this.step(decider));
+    return this.snapshot();
+  }
+
+  snapshot() {
+    return {
+      seed: this.seed,
+      rulesVersion: RULES_VERSION,
+      status: this.status,
+      turn: this.turn,
+      currentSeat: this.currentSeat,
+      wallRemaining: this.wall.length,
+      players: this.players.map((player) => ({ ...player, hand: player.hand.map((tile) => ({ id: tile, label: tileLabel(tile) })), discard: player.discard.map((tile) => tileLabel(tile)) })),
+      rankings: this.rankings,
+      events: this.events.slice(-24)
+    };
+  }
+}

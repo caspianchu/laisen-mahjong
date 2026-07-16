@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071812">
+  <title>Mahjong AI Arena</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header>
+    <div><span class="live">● LIVE</span><h1>MAHJONG <i>AI ARENA</i></h1></div>
+    <button id="restart">新开一场</button>
+  </header>
+  <main>
+    <section class="scoreboard" id="scoreboard" aria-label="选手积分"></section>
+    <section class="arena">
+      <div class="table" id="table">
+        <div class="center">
+          <strong id="round">第 0 巡</strong>
+          <span id="wall">牌山 84</span>
+          <small id="seed">SEED</small>
+        </div>
+      </div>
+      <aside>
+        <div class="aside-title"><b>实时战报</b><span id="rules"></span></div>
+        <div id="feed" class="feed"></div>
+      </aside>
+    </section>
+    <section id="result" class="result hidden"></section>
+  </main>
+  <footer>规则：简化竞技麻将 · 上帝视角 · Mock 决策器 · 固定种子可复现</footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "mahjong-arena",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "start": "node apps/server/src/server.js",
+    "test": "node --test",
+    "simulate": "node apps/server/src/simulate.js"
+  },
+  "engines": { "node": ">=20" }
+}

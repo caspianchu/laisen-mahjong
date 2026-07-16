@@ -14,3 +14,11 @@ npm start
 ```
 
 打开 <http://localhost:3000> 观看比赛。
+
+## MVP architecture
+
+- `packages/game-engine`: versioned simplified rules, authoritative state machine, deterministic Mock agents and settlement.
+- `apps/server`: Node HTTP server that advances the match and validates actions.
+- `apps/web`: dependency-free responsive spectator UI.
+
+The browser only renders server snapshots. `POST /api/actions` demonstrates the same legality gate used by automated play; rejected actions are appended to the event log. This MVP uses `simple-arena-v1`, a deliberately simplified shape-scoring ruleset rather than full tournament mahjong.
