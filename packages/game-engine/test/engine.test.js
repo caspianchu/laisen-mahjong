@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handValue, INITIAL_SCORE, MahjongMatch, RULES_SUMMARY, RULES_VERSION } from "../src/index.js";
+import { createWall, FAN_TABLE, handValue, INITIAL_SCORE, MahjongMatch, RULES_SUMMARY, RULES_VERSION } from "../src/index.js";
 
 test("four seats start with equal visible scores", () => {
   const match = new MahjongMatch({ seed: 42 });
@@ -76,4 +76,4 @@ test("fixed seed produces the same settlement", () => {
 test("shape score values triples above loose pairs", () => {
   assert.ok(handValue([0, 0, 0, 1, 2]) > handValue([0, 0, 1, 1, 2]));
 });
-test("mainland competition baseline is complete and versioned",()=>{assert.equal(RULES_VERSION,"cn-competition-v1");assert.equal(Object.keys(RULES_SUMMARY).length,9);assert.match(RULES_SUMMARY.tiles,/136/);assert.match(RULES_SUMMARY.win,/四组面子/);});
+test("mainland competition baseline uses 144 tiles and fixed fan table",()=>{assert.equal(RULES_VERSION,"mainland-competition-v1");assert.equal(createWall().length,144);assert.equal(new Set(createWall().filter(t=>t>=34)).size,8);assert.ok(FAN_TABLE.length>=10);const match=new MahjongMatch({seed:5});assert.equal(match.players.every(p=>p.hand.length===13&&p.hand.every(t=>t<34)),true);});

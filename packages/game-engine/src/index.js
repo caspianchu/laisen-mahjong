@@ -1,7 +1,7 @@
 import { createWall, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
 import { runIsolatedDecision } from "./isolated-decision.js";
 
-export { handValue, INITIAL_SCORE, RULES_VERSION, RULES_SUMMARY, tileLabel } from "./rules.js";
+export { createWall, FAN_TABLE, handValue, INITIAL_SCORE, RULES_VERSION, RULES_SUMMARY, tileLabel } from "./rules.js";
 
 export function mockAgentDecision({ hand, player, random }) {
   if (random() > player.strength) {
@@ -53,18 +53,19 @@ export class MahjongMatch {
     this.seed = Number(seed);
     this.random = seededRandom(seed);
     this.wall = shuffle(createWall(), this.random);
-    this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], discard: [] }));
+    this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], flowers:[], discard: [] }));
     this.turn = 0;
     this.currentSeat = 0;
     this.status = "playing";
     this.events = [];
     this.rankings = [];
     for (let round = 0; round < 13; round += 1) {
-      for (const player of this.players) player.hand.push(this.wall.pop());
+      for (const player of this.players) this.dealTile(player);
     }
     for (const player of this.players) player.hand.sort((a, b) => a - b);
     this.log("match_started", { seed: this.seed, rulesVersion: RULES_VERSION });
   }
+  dealTile(player){let tile=this.wall.pop();while(tile>=34){player.flowers.push(tile);this.log("flower_revealed",{seat:player.seat,tile,tileLabel:tileLabel(tile)});tile=this.wall.pop();}player.hand.push(tile);}
 
   log(type, detail) {
     this.events.push({ sequence: this.events.length + 1, turn: this.turn, type, ...detail });
@@ -94,8 +95,7 @@ export class MahjongMatch {
   step(decider) {
     if (this.status !== "playing") return false;
     const player = this.players[this.currentSeat];
-    const drawn = this.wall.pop();
-    player.hand.push(drawn);
+    this.dealTile(player);
     player.hand.sort((a, b) => a - b);
     this.log("draw", { seat: player.seat, playerId: player.id });
 
@@ -119,8 +119,7 @@ export class MahjongMatch {
   async stepIsolated(decider = mockAgentDecision, { timeoutMs = 100 } = {}) {
     if (this.status !== "playing") return false;
     const player = this.players[this.currentSeat];
-    const drawn = this.wall.pop();
-    player.hand.push(drawn);
+    this.dealTile(player);
     player.hand.sort((a, b) => a - b);
     this.log("draw", { seat: player.seat, playerId: player.id });
 

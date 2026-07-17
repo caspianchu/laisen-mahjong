@@ -28,6 +28,7 @@ function render(state) {
     node.className = `player seat-${player.seat}`;
     node.innerHTML = `<div class="identity"><b>${player.name}</b><small>${seatNames[player.seat]}家 · ${player.hand.length} 张</small></div>
       <div class="tiles">${player.hand.map((tile) => `<span class="tile ${tile.id >= 27 ? "honor" : ""}">${tile.label}</span>`).join("")}</div>
+      <div class="flowers">${(player.flowers || []).map((tile) => `<i>花 ${["春","夏","秋","冬","梅","兰","竹","菊"][tile-34]}</i>`).join("")}</div>
       <div class="discards">${player.discard.slice(-8).map((tile) => `<i>${tile}</i>`).join("")}</div>`;
     table.append(node);
   });

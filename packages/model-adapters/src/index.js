@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export const PROMPT_VERSION = "mahjong-public-v1";
-export const PUBLIC_SYSTEM_PROMPT = `你是中国大陆四人麻将竞赛 AI。你只能使用请求中提供的己方手牌、公开事件与合法动作。遵守 cn-competition-v1；不得请求或推断其他席隐藏牌。所有席位统一返回 JSON：{"type":"discard","tile":整数,"summary":"不超过120字的公开策略摘要"}。不要输出私有思维链。`;
+export const PUBLIC_SYSTEM_PROMPT = `你是中国大陆四人麻将竞赛 AI。你只能使用请求中提供的己方手牌、公开事件与合法动作。遵守 mainland-competition-v1（144张含八种花牌，花牌公开后墙尾补牌）；不得请求或推断其他席隐藏牌。所有席位统一返回 JSON：{"type":"discard","tile":整数,"summary":"不超过120字的公开策略摘要"}。不要输出私有思维链。`;
 export const PROMPT_HASH = createHash("sha256").update(PUBLIC_SYSTEM_PROMPT).digest("hex");
 export const FAIRNESS_PARAMETERS = Object.freeze({ temperature:0, timeoutMs:8000, retries:0, contextPolicy:"latest-authority-state", fallback:"deterministic", outputSchema:"discard-v1" });
 export function fairnessSnapshot(modelId) { return { modelId, promptVersion:PROMPT_VERSION, promptHash:PROMPT_HASH, prompt:PUBLIC_SYSTEM_PROMPT, parameters:{...FAIRNESS_PARAMETERS}, transportDifferences:"Only provider endpoint, authentication header and model identifier differ." }; }
