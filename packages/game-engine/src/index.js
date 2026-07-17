@@ -1,7 +1,7 @@
 import { createWall, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
 import { runIsolatedDecision } from "./isolated-decision.js";
 
-export { handValue, INITIAL_SCORE, RULES_VERSION, tileLabel } from "./rules.js";
+export { handValue, INITIAL_SCORE, RULES_VERSION, RULES_SUMMARY, tileLabel } from "./rules.js";
 
 export function mockAgentDecision({ hand, player, random }) {
   if (random() > player.strength) {

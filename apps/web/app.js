@@ -136,6 +136,8 @@ document.querySelector("#fairness-button").addEventListener("click", () => {
   document.querySelector("#fairness-panel").classList.remove("hidden");
 });
 document.querySelector("#fairness-close").addEventListener("click", () => document.querySelector("#fairness-panel").classList.add("hidden"));
+document.querySelector("#rules-button").addEventListener("click",async()=>{const data=await(await fetch("/api/rules")).json();document.querySelector("#rules-content").innerHTML=Object.entries(data.rules).map(([key,value])=>`<article><b>${key.toUpperCase()}</b><p>${value}</p></article>`).join("");document.querySelector("#rules-panel").classList.remove("hidden");});
+document.querySelector("#rules-close").addEventListener("click",()=>document.querySelector("#rules-panel").classList.add("hidden"));
 document.querySelector("#report-button").addEventListener("click", () => { result.classList.add("hidden"); reportPanel.classList.remove("hidden"); renderReport(); });
 document.querySelector("#report-close").addEventListener("click", () => reportPanel.classList.add("hidden"));
 document.querySelectorAll("[data-ratio]").forEach((button) => button.addEventListener("click", () => {

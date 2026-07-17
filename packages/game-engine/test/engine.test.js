@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handValue, INITIAL_SCORE, MahjongMatch } from "../src/index.js";
+import { handValue, INITIAL_SCORE, MahjongMatch, RULES_SUMMARY, RULES_VERSION } from "../src/index.js";
 
 test("four seats start with equal visible scores", () => {
   const match = new MahjongMatch({ seed: 42 });
@@ -76,3 +76,4 @@ test("fixed seed produces the same settlement", () => {
 test("shape score values triples above loose pairs", () => {
   assert.ok(handValue([0, 0, 0, 1, 2]) > handValue([0, 0, 1, 1, 2]));
 });
+test("mainland competition baseline is complete and versioned",()=>{assert.equal(RULES_VERSION,"cn-competition-v1");assert.equal(Object.keys(RULES_SUMMARY).length,9);assert.match(RULES_SUMMARY.tiles,/136/);assert.match(RULES_SUMMARY.win,/四组面子/);});

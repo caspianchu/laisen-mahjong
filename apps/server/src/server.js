@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MahjongMatch, mockAgentDecision } from "../../../packages/game-engine/src/index.js";
+import { MahjongMatch, mockAgentDecision, RULES_SUMMARY, RULES_VERSION } from "../../../packages/game-engine/src/index.js";
 import { HistoryStore, historyRecord } from "./history-store.js";
 import { ViewerTracker } from "./viewer-tracker.js";
 import { providersFromEnv } from "../../../packages/model-adapters/src/index.js";
@@ -53,6 +53,7 @@ function json(response, status, body) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
   if (url.pathname === "/api/state" && request.method === "GET") return json(response, 200, match.snapshot());
+  if (url.pathname === "/api/rules" && request.method === "GET") return json(response, 200, { version: RULES_VERSION, rules: RULES_SUMMARY });
   if (url.pathname === "/api/league" && request.method === "GET") return json(response, 200, league.snapshot());
   if (url.pathname === "/api/league/log" && request.method === "GET") return json(response, 200, { seed: league.seed, commitment: league.seedCommitment, tables: league.groups.map(group => ({ group: group.name, events: group.match.events })) });
   if (url.pathname === "/api/providers" && request.method === "GET") return json(response, 200, { providers: providers.map(({ id, kind }) => ({ id, kind })) });
