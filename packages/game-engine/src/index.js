@@ -56,6 +56,8 @@ export class MahjongMatch {
     this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], flowers:[], melds:[], discard: [] }));
     this.turn = 0;
     this.currentSeat = 0;
+    this.needsDiscard = false;
+    this.lastDiscard = null;
     this.status = "playing";
     this.events = [];
     this.rankings = [];
@@ -73,19 +75,32 @@ export class MahjongMatch {
 
   applyAction(seat, action) {
     if (this.status !== "playing") return this.reject(seat, "match_finished", action);
-    if (seat !== this.currentSeat) return this.reject(seat, "not_your_turn", action);
-    const player = this.players[seat];
     if (!action || !["discard","chi","pong","kong","win","pass"].includes(action.type)) return this.reject(seat, "unsupported_action", action);
+    const isClaim = ["chi","pong","kong"].includes(action.type) && this.lastDiscard;
+    if (!isClaim && seat !== this.currentSeat) return this.reject(seat, "not_your_turn", action);
+    const player = this.players[seat];
     if(action.type==="pass"){this.log("pass",{seat,playerId:player.id});return {ok:true};}
     if(action.type==="win"){const result=evaluateHand(player.hand,{melds:player.melds,flowers:player.flowers,selfDraw:true});if(!result.valid||result.points<8)return this.reject(seat,"invalid_win",action);player.score+=result.points*1000;this.log("win",{seat,playerId:player.id,points:result.points,fans:result.fans});this.finish({winnerSeat:seat});return {ok:true,points:result.points};}
-    if(action.type==="pong"||action.type==="kong"){const needed=action.type==="pong"?3:4;const tile=action.tile;if(player.hand.filter(value=>value===tile).length<needed)return this.reject(seat,"insufficient_tiles",action);for(let i=0;i<needed;i++)player.hand.splice(player.hand.indexOf(tile),1);player.melds.push({type:action.type,tiles:Array(needed).fill(tile)});this.log(action.type,{seat,playerId:player.id,tile,tileLabel:tileLabel(tile)});if(action.type==="kong")this.dealTile(player);return {ok:true};}
-    if(action.type==="chi"){const tiles=action.tiles;if(!Array.isArray(tiles)||tiles.length!==3||tiles.some(tile=>tile>=27)||tiles[1]!==tiles[0]+1||tiles[2]!==tiles[1]+1)return this.reject(seat,"invalid_chi",action);const copy=[...player.hand];for(const tile of tiles){const index=copy.indexOf(tile);if(index<0)return this.reject(seat,"insufficient_tiles",action);copy.splice(index,1);}player.hand=copy;player.melds.push({type:"chi",tiles:[...tiles]});this.log("chi",{seat,playerId:player.id,tiles:tiles.map(tileLabel)});return {ok:true};}
+    if(action.type==="pong"||action.type==="kong"){
+      if(!this.lastDiscard||this.lastDiscard.seat===seat||action.tile!==this.lastDiscard.tile)return this.reject(seat,"no_matching_discard",action);
+      const needed=action.type==="pong"?2:3;const tile=action.tile;if(player.hand.filter(value=>value===tile).length<needed)return this.reject(seat,"insufficient_tiles",action);
+      for(let i=0;i<needed;i++)player.hand.splice(player.hand.indexOf(tile),1);this.players[this.lastDiscard.seat].discard.pop();player.melds.push({type:action.type,tiles:Array(needed+1).fill(tile),fromSeat:this.lastDiscard.seat});
+      this.currentSeat=seat;this.lastDiscard=null;this.needsDiscard=true;this.log(action.type,{seat,playerId:player.id,tile,tileLabel:tileLabel(tile)});if(action.type==="kong")this.dealTile(player);return {ok:true};
+    }
+    if(action.type==="chi"){
+      const tiles=action.tiles;const discard=this.lastDiscard;if(!discard||seat!==(discard.seat+1)%4)return this.reject(seat,"chi_not_next_seat",action);
+      if(!Array.isArray(tiles)||tiles.length!==3||tiles.some(tile=>tile>=27)||tiles[1]!==tiles[0]+1||tiles[2]!==tiles[1]+1||!tiles.includes(discard.tile))return this.reject(seat,"invalid_chi",action);
+      const copy=[...player.hand];let consumedDiscard=false;for(const tile of tiles){if(tile===discard.tile&&!consumedDiscard){consumedDiscard=true;continue;}const index=copy.indexOf(tile);if(index<0)return this.reject(seat,"insufficient_tiles",action);copy.splice(index,1);}
+      player.hand=copy;this.players[discard.seat].discard.pop();player.melds.push({type:"chi",tiles:[...tiles],fromSeat:discard.seat});this.currentSeat=seat;this.lastDiscard=null;this.needsDiscard=true;this.log("chi",{seat,playerId:player.id,tiles:tiles.map(tileLabel)});return {ok:true};
+    }
     const index = player.hand.indexOf(action.tile);
     if (index < 0) return this.reject(seat, "tile_not_in_hand", action);
     player.hand.splice(index, 1);
     player.discard.push(action.tile);
     this.log("discard", { seat, playerId: player.id, tile: action.tile, tileLabel: tileLabel(action.tile), source: action.source || "agent" });
     this.turn += 1;
+    this.lastDiscard = { seat, tile: action.tile };
+    this.needsDiscard = false;
     this.currentSeat = (this.currentSeat + 1) % 4;
     if (this.wall.length < 4 || this.turn >= MAX_TURNS) this.finish();
     return { ok: true };
@@ -98,10 +113,11 @@ export class MahjongMatch {
 
   step(decider) {
     if (this.status !== "playing") return false;
+    this.tryAutomaticClaim();
     const player = this.players[this.currentSeat];
-    this.dealTile(player);
-    player.hand.sort((a, b) => a - b);
-    this.log("draw", { seat: player.seat, playerId: player.id });
+    if(!this.needsDiscard){this.lastDiscard=null;this.dealTile(player);player.hand.sort((a,b)=>a-b);this.log("draw",{seat:player.seat,playerId:player.id});}
+    const win=evaluateHand(player.hand,{melds:player.melds,flowers:player.flowers,selfDraw:true});
+    if(win.valid&&win.points>=8){this.applyAction(player.seat,{type:"win"});return true;}
 
     let decision;
     try {
@@ -120,12 +136,20 @@ export class MahjongMatch {
     return true;
   }
 
+  tryAutomaticClaim(){
+    const discard=this.lastDiscard;if(!discard)return false;const order=[1,2,3].map(offset=>(discard.seat+offset)%4);
+    for(const seat of order){const player=this.players[seat];const count=player.hand.filter(tile=>tile===discard.tile).length;if(count>=3){this.applyAction(seat,{type:"kong",tile:discard.tile});return true;}if(count>=2){this.applyAction(seat,{type:"pong",tile:discard.tile});return true;}}
+    const seat=(discard.seat+1)%4;const hand=this.players[seat].hand;for(let start=Math.max(0,discard.tile-2);start<=discard.tile&&start%9<=6;start++){const tiles=[start,start+1,start+2];if(tiles.every(tile=>tile<27)&&tiles.filter(tile=>tile!==discard.tile).every(tile=>hand.includes(tile))){this.applyAction(seat,{type:"chi",tiles});return true;}}
+    return false;
+  }
+
   async stepIsolated(decider = mockAgentDecision, { timeoutMs = 100 } = {}) {
     if (this.status !== "playing") return false;
+    this.tryAutomaticClaim();
     const player = this.players[this.currentSeat];
-    this.dealTile(player);
-    player.hand.sort((a, b) => a - b);
-    this.log("draw", { seat: player.seat, playerId: player.id });
+    if(!this.needsDiscard){this.lastDiscard=null;this.dealTile(player);player.hand.sort((a,b)=>a-b);this.log("draw",{seat:player.seat,playerId:player.id});}
+    const win=evaluateHand(player.hand,{melds:player.melds,flowers:player.flowers,selfDraw:true});
+    if(win.valid&&win.points>=8){this.applyAction(player.seat,{type:"win"});return true;}
 
     // Random values are consumed in the authority process before isolation so
     // a worker timeout cannot change the deterministic seed sequence.
@@ -150,10 +174,11 @@ export class MahjongMatch {
 
   async stepWithProvider(provider, { timeoutMs = 8000 } = {}) {
     if (this.status !== "playing") return false;
+    this.tryAutomaticClaim();
     const player = this.players[this.currentSeat];
-    this.dealTile(player);
-    player.hand.sort((a, b) => a - b);
-    this.log("draw", { seat: player.seat, playerId: player.id });
+    if(!this.needsDiscard){this.lastDiscard=null;this.dealTile(player);player.hand.sort((a,b)=>a-b);this.log("draw",{seat:player.seat,playerId:player.id});}
+    const win=evaluateHand(player.hand,{melds:player.melds,flowers:player.flowers,selfDraw:true});
+    if(win.valid&&win.points>=8){this.applyAction(player.seat,{type:"win"});return true;}
     const context = {
       protocolVersion: 1,
       rulesVersion: RULES_VERSION,
@@ -219,8 +244,9 @@ export class MahjongMatch {
     const average = Math.round(values.reduce((sum, value) => sum + value, 0) / 4);
     this.players.forEach((player, index) => { player.score += values[index] - average; });
     this.rankings = [...this.players]
-      .sort((a, b) => b.score - a.score || a.seat - b.seat)
-      .map((player, index) => ({ rank: index + 1, seat: player.seat, id: player.id, name: player.name, model: player.model, score: player.score }));
+      .map(player=>({...player,performance:handValue(player.hand)}))
+      .sort((a, b) => b.score - a.score || b.performance-a.performance || a.seat - b.seat)
+      .map((player, index) => ({ rank: index + 1, seat: player.seat, id: player.id, name: player.name, model: player.model, score: player.score, performance:player.performance }));
     this.log("match_finished", { rankings: this.rankings });
   }
 
@@ -236,8 +262,10 @@ export class MahjongMatch {
       status: this.status,
       turn: this.turn,
       currentSeat: this.currentSeat,
+      needsDiscard:this.needsDiscard,
+      lastDiscard:this.lastDiscard,
       wallRemaining: this.wall.length,
-      players: this.players.map((player) => ({ ...player, hand: player.hand.map((tile) => ({ id: tile, label: tileLabel(tile) })), discard: player.discard.map((tile) => tileLabel(tile)) })),
+      players: this.players.map((player) => ({ ...player, hand: player.hand.map((tile) => ({ id: tile, label: tileLabel(tile) })), discard: player.discard.map((tile) => tileLabel(tile)), melds:player.melds.map(meld=>({...meld,tiles:meld.tiles.map(tile=>({id:tile,label:tileLabel(tile)}))})) })),
       rankings: this.rankings,
       events: this.events.slice(-24)
     };
