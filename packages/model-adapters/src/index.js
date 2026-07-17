@@ -6,6 +6,8 @@ export const PROMPT_HASH = createHash("sha256").update(PUBLIC_SYSTEM_PROMPT).dig
 export const FAIRNESS_PARAMETERS = Object.freeze({ temperature:0, timeoutMs:8000, retries:0, contextPolicy:"latest-authority-state", fallback:"deterministic", outputSchema:"discard-v1" });
 export function fairnessSnapshot(modelId) { return { modelId, promptVersion:PROMPT_VERSION, promptHash:PROMPT_HASH, prompt:PUBLIC_SYSTEM_PROMPT, parameters:{...FAIRNESS_PARAMETERS}, transportDifferences:"Only provider endpoint, authentication header and model identifier differ." }; }
 export function assertUniformFairness(snapshots) { const expected=JSON.stringify({v:PROMPT_VERSION,h:PROMPT_HASH,p:FAIRNESS_PARAMETERS}); for(const item of snapshots){if(JSON.stringify({v:item.promptVersion,h:item.promptHash,p:item.parameters})!==expected) throw new ProviderError("fairness_mismatch",`Fairness mismatch at ${item.modelId}`);} return true; }
+export function buildProviderRequest(modelId, context) { return { modelId, systemPrompt:PUBLIC_SYSTEM_PROMPT, promptVersion:PROMPT_VERSION, promptHash:PROMPT_HASH, parameters:{...FAIRNESS_PARAMETERS}, context:structuredClone(context) }; }
+export function mockDecisionFromRequest(request) { const hand=request.context.hand; const counts=new Map(); for(const tile of hand) counts.set(tile,(counts.get(tile)||0)+1); const tile=[...hand].sort((a,b)=>(counts.get(a)===1?0:1)-(counts.get(b)===1?0:1)||b-a)[0]; return {type:"discard",tile,summary:`${request.modelId} mock protocol decision`}; }
 
 export class ProviderError extends Error {
   constructor(code, message, detail = {}) {
@@ -20,7 +22,9 @@ export class MockProvider {
   constructor({ id = "mock" } = {}) {
     this.id = id;
     this.kind = "mock";
+    this.requests = [];
   }
+  async decide(context) { const request=buildProviderRequest(this.id,context); this.requests.push(request); return mockDecisionFromRequest(request); }
 }
 
 export class DeepSeekProvider {

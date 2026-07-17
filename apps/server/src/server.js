@@ -58,7 +58,7 @@ const server = createServer(async (request, response) => {
   if (url.pathname === "/api/rules" && request.method === "GET") return json(response, 200, { version: RULES_VERSION, rules: RULES_SUMMARY });
   if (url.pathname === "/api/fairness" && request.method === "GET") return json(response, 200, { uniform: true, snapshots: fairness });
   if (url.pathname === "/api/league" && request.method === "GET") return json(response, 200, league.snapshot());
-  if (url.pathname === "/api/league/log" && request.method === "GET") return json(response, 200, { seed: league.seed, commitment: league.seedCommitment, tables: league.groups.map(group => ({ group: group.name, events: group.match.events })) });
+  if (url.pathname === "/api/league/log" && request.method === "GET") return json(response, 200, league.replay());
   if (url.pathname === "/api/providers" && request.method === "GET") return json(response, 200, { providers: providers.map(({ id, kind }) => ({ id, kind })) });
   if (url.pathname === "/api/viewers" && request.method === "GET") return json(response, 200, viewers.count());
   if (url.pathname === "/api/viewers/heartbeat" && request.method === "POST") {
