@@ -1,7 +1,9 @@
 import { createWall, evaluateHand, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
 import { runIsolatedDecision } from "./isolated-decision.js";
+import { createWallState, takeWallTile, wallSnapshot } from "./wall.js";
 
 export { createWall, evaluateHand, FAN_TABLE, handValue, INITIAL_SCORE, isWinningHand, RULES_VERSION, RULES_SUMMARY, tileLabel } from "./rules.js";
+export { createWallState, wallSnapshot } from "./wall.js";
 
 export function mockAgentDecision({ hand, player, random }) {
   if (random() > player.strength) {
@@ -52,22 +54,26 @@ export class MahjongMatch {
     if (players.length !== 4) throw new Error("A match requires exactly four players");
     this.seed = Number(seed);
     this.random = seededRandom(seed);
-    this.wall = shuffle(createWall(), this.random);
+    this.wallState=createWallState(this.random);
+    this.wall=this.wallState.live;
     this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], flowers:[], melds:[], discard: [] }));
     this.turn = 0;
-    this.currentSeat = 0;
-    this.needsDiscard = false;
+    this.currentSeat = this.wallState.dealer;
+    this.needsDiscard = true;
     this.lastDiscard = null;
     this.status = "playing";
     this.events = [];
     this.rankings = [];
-    for (let round = 0; round < 13; round += 1) {
-      for (const player of this.players) this.dealTile(player);
-    }
+    this.log("dice_rolled",{dice:this.wallState.dice,dealer:this.wallState.dealer});
+    this.log("wall_opened",{side:this.wallState.openingSide,stack:this.wallState.openingStack,direction:this.wallState.direction});
+    const order=Array.from({length:4},(_,offset)=>(this.wallState.dealer+offset)%4);
+    for(let round=0;round<3;round++)for(const seat of order)for(let tile=0;tile<4;tile++)this.dealTile(this.players[seat],"live","initial_deal");
+    for(const seat of order)this.dealTile(this.players[seat],"live","initial_single");
+    this.dealTile(this.players[this.wallState.dealer],"live","dealer_extra");
     for (const player of this.players) player.hand.sort((a, b) => a - b);
     this.log("match_started", { seed: this.seed, rulesVersion: RULES_VERSION });
   }
-  dealTile(player){let tile=this.wall.pop();while(tile>=34){player.flowers.push(tile);this.log("flower_revealed",{seat:player.seat,tile,tileLabel:tileLabel(tile)});tile=this.wall.pop();}player.hand.push(tile);}
+  dealTile(player,source="live",reason="turn_draw"){let entry=takeWallTile(this.wallState,source);while(entry&&entry.tile>=34){player.flowers.push(entry.tile);this.log("flower_revealed",{seat:player.seat,tile:entry.tile,tileLabel:tileLabel(entry.tile),source:entry.source,wallSide:entry.side,stack:entry.stack});entry=takeWallTile(this.wallState,"replacement");source="replacement";}if(!entry){this.log("wall_exhausted",{source});this.finish();return null;}player.hand.push(entry.tile);this.log("tile_taken",{seat:player.seat,tile:entry.tile,tileLabel:tileLabel(entry.tile),source:entry.source,reason,wallSide:entry.side,stack:entry.stack,layer:entry.layer});return entry.tile;}
 
   log(type, detail) {
     this.events.push({ sequence: this.events.length + 1, turn: this.turn, type, ...detail });
@@ -85,7 +91,7 @@ export class MahjongMatch {
       if(!this.lastDiscard||this.lastDiscard.seat===seat||action.tile!==this.lastDiscard.tile)return this.reject(seat,"no_matching_discard",action);
       const needed=action.type==="pong"?2:3;const tile=action.tile;if(player.hand.filter(value=>value===tile).length<needed)return this.reject(seat,"insufficient_tiles",action);
       for(let i=0;i<needed;i++)player.hand.splice(player.hand.indexOf(tile),1);this.players[this.lastDiscard.seat].discard.pop();player.melds.push({type:action.type,tiles:Array(needed+1).fill(tile),fromSeat:this.lastDiscard.seat});
-      this.currentSeat=seat;this.lastDiscard=null;this.needsDiscard=true;this.log(action.type,{seat,playerId:player.id,tile,tileLabel:tileLabel(tile)});if(action.type==="kong")this.dealTile(player);return {ok:true};
+      this.currentSeat=seat;this.lastDiscard=null;this.needsDiscard=true;this.log(action.type,{seat,playerId:player.id,tile,tileLabel:tileLabel(tile)});if(action.type==="kong")this.dealTile(player,"replacement","kong_replacement");return {ok:true};
     }
     if(action.type==="chi"){
       const tiles=action.tiles;const discard=this.lastDiscard;if(!discard||seat!==(discard.seat+1)%4)return this.reject(seat,"chi_not_next_seat",action);
@@ -102,7 +108,7 @@ export class MahjongMatch {
     this.lastDiscard = { seat, tile: action.tile };
     this.needsDiscard = false;
     this.currentSeat = (this.currentSeat + 1) % 4;
-    if (this.wall.length < 4 || this.turn >= MAX_TURNS) this.finish();
+    if (this.wallState.live.length===0 || this.turn >= MAX_TURNS) this.finish();
     return { ok: true };
   }
 
@@ -264,7 +270,8 @@ export class MahjongMatch {
       currentSeat: this.currentSeat,
       needsDiscard:this.needsDiscard,
       lastDiscard:this.lastDiscard,
-      wallRemaining: this.wall.length,
+      wallRemaining: this.wallState.live.length,
+      wall:wallSnapshot(this.wallState),
       players: this.players.map((player) => ({ ...player, hand: player.hand.map((tile) => ({ id: tile, label: tileLabel(tile) })), discard: player.discard.map((tile) => tileLabel(tile)), melds:player.melds.map(meld=>({...meld,tiles:meld.tiles.map(tile=>({id:tile,label:tileLabel(tile)}))})) })),
       rankings: this.rankings,
       events: this.events.slice(-24)
