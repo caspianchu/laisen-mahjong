@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 64">
+  <defs><linearGradient id="back" x2="0" y2="1"><stop stop-color="#267a5b"/><stop offset="1" stop-color="#0b3829"/></linearGradient></defs>
+  <g id="tile-back"><rect x="2" y="2" width="38" height="54" rx="5" fill="url(#back)" stroke="#b9d9cb"/><path d="M10 16h22M10 26h22M10 36h22" stroke="#e9bd65" opacity=".45"/></g>
+  <g id="dice"><rect x="54" y="8" width="42" height="42" rx="8" fill="#f5eedc"/><circle cx="64" cy="18" r="3" fill="#b32b2b"/><circle cx="86" cy="40" r="3" fill="#b32b2b"/><circle cx="75" cy="29" r="3" fill="#174b39"/></g>
+  <g id="dealer"><circle cx="126" cy="29" r="23" fill="#e9bd65" stroke="#fff1bd"/><text x="126" y="36" text-anchor="middle" font-size="20" font-family="serif" fill="#38250b">庄</text></g>
+</svg>
