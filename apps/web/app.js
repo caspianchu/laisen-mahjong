@@ -60,6 +60,7 @@ async function refresh() {
     feed.innerHTML = `<p>连接服务端失败：${error.message}</p>`;
   }
 }
+async function refreshLeague() { try { const league = await (await fetch("/api/league")).json(); document.querySelector("#seed-commitment").textContent=`SEED COMMIT ${league.seedCommitment.slice(0,16)}…`; document.querySelector("#league-tables").innerHTML=league.tables.map(t=>`<article><b>${t.group} 组牌桌</b><span>${t.state.status==="finished"?"已结束":`进行中 ${t.progress}%`}</span><progress max="100" value="${t.progress}"></progress><small>${t.state.players.map(p=>p.name).join(" · ")}</small></article>`).join(""); document.querySelector("#league-roster").innerHTML=league.standings.map((r,i)=>`<span><i>${i+1}</i><b>${r.name}</b><small>${r.group}组 · ${r.score.toLocaleString()} · 托管 ${r.fallbackCount}</small></span>`).join(""); } catch {} }
 
 document.querySelector("#restart").addEventListener("click", async () => {
   await fetch(`/api/matches?seed=${Math.floor(Math.random() * 999999)}`, { method: "POST" });
@@ -151,5 +152,6 @@ document.querySelector("#report-export").addEventListener("click", () => {
 });
 heartbeat();
 setInterval(heartbeat, 20_000);
+refreshLeague(); setInterval(refreshLeague, 1000);
 refresh();
 setInterval(refresh, 500);
