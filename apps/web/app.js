@@ -1,4 +1,4 @@
-import { modelAsset, modelMark, tileAsset } from "./assets/registry.js";
+import { assetImage, hydrateAssets, modelAsset, modelMark, tileAsset } from "./assets/registry.js";
 const scoreboard = document.querySelector("#scoreboard");
 const table = document.querySelector("#table");
 const feed = document.querySelector("#feed");
@@ -16,6 +16,7 @@ let selectedLeagueTable = null;
 
 function render(state) {
   currentState = state;
+  const systemVisual=document.querySelector("#system-visual");if(!systemVisual.innerHTML){systemVisual.innerHTML=assetImage("visualSystem","table-system");hydrateAssets(systemVisual);}
   document.querySelector("#round").textContent = `第 ${Math.floor(state.turn / 4) + 1} 巡`;
   document.querySelector("#wall").textContent = `牌山 ${state.wallRemaining}`;
   document.querySelector("#seed").textContent = `SEED ${state.seed}`;
@@ -146,7 +147,7 @@ document.querySelector("#fairness-button").addEventListener("click", () => {
   fetch("/api/fairness").then(r=>r.json()).then(data=>{const first=data.snapshots[0];document.querySelector("#fairness-panel").insertAdjacentHTML("beforeend",`<section class="prompt-audit"><b>统一公共 Prompt · ${first.promptVersion}</b><code>SHA-256 ${first.promptHash}</code><pre>${first.prompt}</pre><button id="copy-prompt" class="secondary">复制 Prompt</button><p>8/8 席哈希一致。温度 ${first.parameters.temperature} · 超时 ${first.parameters.timeoutMs}ms · 重试 ${first.parameters.retries} · 托管 ${first.parameters.fallback}</p><small>同 Prompt 不等于厂商底层能力相同；平台保证输入与约束一致。传输差异仅限 endpoint、认证头和模型标识。</small></section>`);document.querySelector("#copy-prompt").onclick=()=>navigator.clipboard.writeText(first.prompt);}).catch(()=>{});
 });
 document.querySelector("#fairness-close").addEventListener("click", () => document.querySelector("#fairness-panel").classList.add("hidden"));
-document.querySelector("#rules-button").addEventListener("click",async()=>{const data=await(await fetch("/api/rules")).json();document.querySelector("#rules-content").innerHTML=`<figure class="opening-diagram" aria-label="骰子定庄与开门图示"><div class="wall-label north">北墙 18墩×2</div><div class="wall-label east">东墙 18墩×2</div><div class="wall-label south">南墙 18墩×2</div><div class="wall-label west">西墙 18墩×2</div><div class="dice-demo">🎲 seed → 两骰<br><b>定庄 → 数墙 → 定墩开门</b><br><span>活牌端顺序摸 · 尾部14张补牌端</span></div><i class="break-marker">开门</i></figure>`+Object.entries(data.rules).map(([key,value])=>`<article><b>${key.toUpperCase()}</b><p>${value}</p></article>`).join("");document.querySelector("#rules-panel").classList.remove("hidden");});
+document.querySelector("#rules-button").addEventListener("click",async()=>{const data=await(await fetch("/api/rules")).json();const content=document.querySelector("#rules-content");content.innerHTML=`<figure class="opening-diagram" aria-label="骰子定庄与开门图示">${assetImage("visualSystem","rules-system")}<div class="wall-label north">北墙 18墩×2</div><div class="wall-label east">东墙 18墩×2</div><div class="wall-label south">南墙 18墩×2</div><div class="wall-label west">西墙 18墩×2</div><div class="dice-demo">seed → 两骰<br><b>定庄 → 数墙 → 定墩开门</b><br><span>活牌端顺序摸 · 尾部14张补牌端</span></div><i class="break-marker">开门</i></figure>`+Object.entries(data.rules).map(([key,value])=>`<article><b>${key.toUpperCase()}</b><p>${value}</p></article>`).join("");hydrateAssets(content);document.querySelector("#rules-panel").classList.remove("hidden");});
 document.querySelector("#rules-close").addEventListener("click",()=>document.querySelector("#rules-panel").classList.add("hidden"));
 document.querySelector("#report-button").addEventListener("click", () => { result.classList.add("hidden"); reportPanel.classList.remove("hidden"); renderReport(); });
 document.querySelector("#report-close").addEventListener("click", () => reportPanel.classList.add("hidden"));
