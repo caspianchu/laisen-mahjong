@@ -59,6 +59,7 @@ export function historyRecord(match, metadata) {
     players: snapshot.players.map(({ id, name, model, seat, score }) => ({ id, name, model, seat, score })),
     rankings: snapshot.rankings,
     eventCount: match.events.length,
+    fairness: metadata.fairness || null,
     events: structuredClone(match.events)
   };
 }

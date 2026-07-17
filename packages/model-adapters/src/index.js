@@ -1,3 +1,12 @@
+import { createHash } from "node:crypto";
+
+export const PROMPT_VERSION = "mahjong-public-v1";
+export const PUBLIC_SYSTEM_PROMPT = `你是中国大陆四人麻将竞赛 AI。你只能使用请求中提供的己方手牌、公开事件与合法动作。遵守 cn-competition-v1；不得请求或推断其他席隐藏牌。所有席位统一返回 JSON：{"type":"discard","tile":整数,"summary":"不超过120字的公开策略摘要"}。不要输出私有思维链。`;
+export const PROMPT_HASH = createHash("sha256").update(PUBLIC_SYSTEM_PROMPT).digest("hex");
+export const FAIRNESS_PARAMETERS = Object.freeze({ temperature:0, timeoutMs:8000, retries:0, contextPolicy:"latest-authority-state", fallback:"deterministic", outputSchema:"discard-v1" });
+export function fairnessSnapshot(modelId) { return { modelId, promptVersion:PROMPT_VERSION, promptHash:PROMPT_HASH, prompt:PUBLIC_SYSTEM_PROMPT, parameters:{...FAIRNESS_PARAMETERS}, transportDifferences:"Only provider endpoint, authentication header and model identifier differ." }; }
+export function assertUniformFairness(snapshots) { const expected=JSON.stringify({v:PROMPT_VERSION,h:PROMPT_HASH,p:FAIRNESS_PARAMETERS}); for(const item of snapshots){if(JSON.stringify({v:item.promptVersion,h:item.promptHash,p:item.parameters})!==expected) throw new ProviderError("fairness_mismatch",`Fairness mismatch at ${item.modelId}`);} return true; }
+
 export class ProviderError extends Error {
   constructor(code, message, detail = {}) {
     super(message);
@@ -42,7 +51,7 @@ export class DeepSeekProvider {
           temperature: 0,
           response_format: { type: "json_object" },
           messages: [
-            { role: "system", content: "You are a mahjong agent. Return JSON only: {\"type\":\"discard\",\"tile\":number,\"summary\":\"short public strategy\"}. Never request hidden opponents' hands." },
+            { role: "system", content: PUBLIC_SYSTEM_PROMPT },
             { role: "user", content: JSON.stringify(context) }
           ]
         })
