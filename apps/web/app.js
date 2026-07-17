@@ -11,6 +11,7 @@ const seatNames = ["东", "南", "西", "北"];
 let currentState;
 let lastAnimatedSequence = 0;
 let reportRatio = "portrait";
+let selectedLeagueTable = null;
 
 function render(state) {
   currentState = state;
@@ -28,6 +29,7 @@ function render(state) {
     node.className = `player seat-${player.seat}`;
     node.innerHTML = `<div class="identity"><b>${player.name}</b><small>${seatNames[player.seat]}家 · ${player.hand.length} 张</small></div>
       <div class="tiles">${player.hand.map((tile) => `<span class="tile ${tile.id >= 27 ? "honor" : ""}">${tile.label}</span>`).join("")}</div>
+      <div class="melds">${(player.melds || []).map((meld) => `<span><b>${{chi:"吃",pong:"碰",kong:"杠"}[meld.type]||meld.type}</b>${meld.tiles.map(tile=>`<i>${tile.label}</i>`).join("")}</span>`).join("")}</div>
       <div class="flowers">${(player.flowers || []).map((tile) => `<i>花 ${["春","夏","秋","冬","梅","兰","竹","菊"][tile-34]}</i>`).join("")}</div>
       <div class="discards">${player.discard.slice(-8).map((tile) => `<i>${tile}</i>`).join("")}</div>`;
     table.append(node);
@@ -54,6 +56,7 @@ function render(state) {
 }
 
 async function refresh() {
+  if(selectedLeagueTable)return;
   try {
     const response = await fetch("/api/state");
     render(await response.json());
@@ -61,9 +64,10 @@ async function refresh() {
     feed.innerHTML = `<p>连接服务端失败：${error.message}</p>`;
   }
 }
-async function refreshLeague() { try { const league = await (await fetch("/api/league")).json(); document.querySelector("#seed-commitment").textContent=`SEED COMMIT ${league.seedCommitment.slice(0,16)}…`; const cards=[...league.tables,{group:"决赛",round:league.final.round,progress:league.final.status==="finished"?100:league.final.status==="waiting"?0:Math.round(((league.final.round-1)+(league.final.state?.turn||0)/64)/4*100),state:league.final.state,rotation:league.final.rotation,results:league.final.results}];document.querySelector("#league-tables").innerHTML=cards.map((t,i)=>`<article tabindex="0" data-table="${i}"><b>${t.group}牌桌 · 第 ${t.round} 场</b><span>${t.state?.status==="finished"||t.progress===100?"已结束":`进度 ${t.progress}%`}</span><progress max="100" value="${t.progress}"></progress><small>${t.state?.players?.map(p=>p.name).join(" · ")||"等待预赛晋级"}</small></article>`).join("");document.querySelectorAll("[data-table]").forEach(node=>node.onclick=()=>{const t=cards[Number(node.dataset.table)];document.querySelector("#league-table-detail").innerHTML=`<b>${t.group}牌桌席位</b> ${t.rotation?.map(r=>`${seatNames[r.seat]}:${league.entrants.find(p=>p.id===r.playerId)?.name}`).join(" · ")||"待定"}<br>已完成 ${t.results?.length||0}/4 场${league.champion?` · 冠军 ${league.champion.name}`:""}`;}); document.querySelector("#league-roster").innerHTML=league.standings.map((r,i)=>`<span><i>${i+1}</i><b>${r.name}</b><small>${r.group}组 · ${r.score.toLocaleString()} · ${r.games} 场</small></span>`).join(""); } catch {} }
+async function refreshLeague() { try { const league = await (await fetch("/api/league")).json(); document.querySelector("#seed-commitment").textContent=`SEED COMMIT ${league.seedCommitment.slice(0,16)}…`; const cards=[...league.tables,{group:"决赛",round:league.final.round,progress:league.final.status==="finished"?100:league.final.status==="waiting"?0:Math.round(((league.final.round-1)+(league.final.state?.turn||0)/64)/4*100),state:league.final.state,rotation:league.final.rotation,results:league.final.results}];if(selectedLeagueTable!==null&&cards[selectedLeagueTable]?.state)render(cards[selectedLeagueTable].state);document.querySelector("#league-tables").innerHTML=cards.map((t,i)=>`<article tabindex="0" class="${selectedLeagueTable===i?"selected":""}" data-table="${i}"><b>${t.group}牌桌 · 第 ${t.round} 场</b><span>${t.state?.status==="finished"||t.progress===100?"已结束":`进度 ${t.progress}%`}</span><progress max="100" value="${t.progress}"></progress><small>${t.state?.players?.map(p=>p.name).join(" · ")||"等待预赛晋级"}</small></article>`).join("");document.querySelectorAll("[data-table]").forEach(node=>node.onclick=()=>{const index=Number(node.dataset.table),t=cards[index];if(!t.state)return;selectedLeagueTable=index;render(t.state);document.querySelectorAll("[data-table]").forEach(card=>card.classList.toggle("selected",card===node));document.querySelector("#league-table-detail").innerHTML=`<b>正在观看 ${t.group}牌桌</b> ${t.rotation?.map(r=>`${seatNames[r.seat]}:${league.entrants.find(p=>p.id===r.playerId)?.name}`).join(" · ")||"待定"}<br>已完成 ${t.results?.length||0}/4 场${league.champion?` · 冠军 ${league.champion.name}`:""}`;}); document.querySelector("#league-roster").innerHTML=league.standings.map((r,i)=>`<span><i>${i+1}</i><b>${r.name}</b><small>${r.group}组 · ${r.score.toLocaleString()} 分 · ${r.games} 场</small></span>`).join(""); } catch {} }
 
 document.querySelector("#restart").addEventListener("click", async () => {
+  selectedLeagueTable=null;
   await fetch(`/api/matches?seed=${Math.floor(Math.random() * 999999)}`, { method: "POST" });
   refresh();
 });
