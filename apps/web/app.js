@@ -1,4 +1,4 @@
-import { modelAsset, tileAsset } from "./assets/registry.js";
+import { modelAsset, modelMark, tileAsset } from "./assets/registry.js";
 const scoreboard = document.querySelector("#scoreboard");
 const table = document.querySelector("#table");
 const feed = document.querySelector("#feed");
@@ -22,7 +22,7 @@ function render(state) {
   document.querySelector("#rules").textContent = state.rulesVersion;
   scoreboard.innerHTML = state.players.map((player) => `
     <article class="score ${player.seat === state.currentSeat && state.status === "playing" ? "active" : ""}">
-      <span class="model-logo" title="${modelAsset(player.id).status}">${modelAsset(player.id).monogram}</span><span class="seat">${seatNames[player.seat]}</span><div><b>${modelAsset(player.id).name}</b><small>${player.model}</small></div><strong>${player.score.toLocaleString()}</strong>
+      ${modelMark(player.id)}<span class="seat">${seatNames[player.seat]}</span><div><b>${modelAsset(player.id).name}</b><small>${player.model}</small></div><strong>${player.score.toLocaleString()}</strong>
     </article>`).join("");
   table.querySelectorAll(".player").forEach((node) => node.remove());
   state.players.forEach((player) => {
@@ -68,7 +68,7 @@ async function refresh() {
     feed.innerHTML = `<p>连接服务端失败：${error.message}</p>`;
   }
 }
-async function refreshLeague() { try { const league = await (await fetch("/api/league")).json(); document.querySelector("#seed-commitment").textContent=`SEED COMMIT ${league.seedCommitment.slice(0,16)}…`; const cards=[...league.tables,{group:"决赛",round:league.final.round,progress:league.final.status==="finished"?100:league.final.status==="waiting"?0:Math.round(((league.final.round-1)+(league.final.state?.turn||0)/64)/4*100),state:league.final.state,rotation:league.final.rotation,results:league.final.results}];if(selectedLeagueTable!==null&&cards[selectedLeagueTable]?.state)render(cards[selectedLeagueTable].state);document.querySelector("#league-tables").innerHTML=cards.map((t,i)=>`<article tabindex="0" class="${selectedLeagueTable===i?"selected":""}" data-table="${i}"><b>${t.group}牌桌 · 第 ${t.round} 场</b><span>${t.state?.status==="finished"||t.progress===100?"已结束":`进度 ${t.progress}%`}</span><progress max="100" value="${t.progress}"></progress><small>${t.state?.players?.map(p=>p.name).join(" · ")||"等待预赛晋级"}</small></article>`).join("");document.querySelectorAll("[data-table]").forEach(node=>node.onclick=()=>{const index=Number(node.dataset.table),t=cards[index];if(!t.state)return;selectedLeagueTable=index;render(t.state);document.querySelectorAll("[data-table]").forEach(card=>card.classList.toggle("selected",card===node));document.querySelector("#league-table-detail").innerHTML=`<b>正在观看 ${t.group}牌桌</b> ${t.rotation?.map(r=>`${seatNames[r.seat]}:${league.entrants.find(p=>p.id===r.playerId)?.name}`).join(" · ")||"待定"}<br>已完成 ${t.results?.length||0}/4 场${league.champion?` · 冠军 ${league.champion.name}`:""}`;}); document.querySelector("#league-roster").innerHTML=league.standings.map((r,i)=>`<span><i>${i+1}</i><b>${r.name}</b><small>${r.group}组 · ${r.score.toLocaleString()} 分 · ${r.games} 场</small></span>`).join(""); } catch {} }
+async function refreshLeague() { try { const league = await (await fetch("/api/league")).json(); document.querySelector("#seed-commitment").textContent=`SEED COMMIT ${league.seedCommitment.slice(0,16)}…`; const cards=[...league.tables,{group:"决赛",round:league.final.round,progress:league.final.status==="finished"?100:league.final.status==="waiting"?0:Math.round(((league.final.round-1)+(league.final.state?.turn||0)/64)/4*100),state:league.final.state,rotation:league.final.rotation,results:league.final.results}];if(selectedLeagueTable!==null&&cards[selectedLeagueTable]?.state)render(cards[selectedLeagueTable].state);document.querySelector("#league-tables").innerHTML=cards.map((t,i)=>`<article tabindex="0" class="${selectedLeagueTable===i?"selected":""}" data-table="${i}"><b>${t.group}牌桌 · 第 ${t.round} 场</b><span>${t.state?.status==="finished"||t.progress===100?"已结束":`进度 ${t.progress}%`}</span><progress max="100" value="${t.progress}"></progress><small>${t.state?.players?.map(p=>`${modelAsset(p.id).monogram} ${modelAsset(p.id).name}`).join(" · ")||"等待预赛晋级"}</small></article>`).join("");document.querySelectorAll("[data-table]").forEach(node=>node.onclick=()=>{const index=Number(node.dataset.table),t=cards[index];if(!t.state)return;selectedLeagueTable=index;render(t.state);document.querySelectorAll("[data-table]").forEach(card=>card.classList.toggle("selected",card===node));document.querySelector("#league-table-detail").innerHTML=`<b>正在观看 ${t.group}牌桌</b> ${t.rotation?.map(r=>`${seatNames[r.seat]}:${modelAsset(r.playerId).name}`).join(" · ")||"待定"}<br>已完成 ${t.results?.length||0}/4 场${league.champion?` · 冠军 ${modelAsset(league.champion.id).name}`:""}`;}); document.querySelector("#league-roster").innerHTML=league.standings.map((r,i)=>`<span>${modelMark(r.id,"mini")}<i>${i+1}</i><b>${modelAsset(r.id).name}</b><small>${r.group}组 · ${r.score.toLocaleString()} 分 · ${r.games} 场</small></span>`).join(""); } catch {} }
 
 document.querySelector("#restart").addEventListener("click", async () => {
   selectedLeagueTable=null;
@@ -86,7 +86,7 @@ async function showReplay(id) {
   const response = await fetch(`/api/history/${encodeURIComponent(id)}`);
   const record = await response.json();
   replay.innerHTML = `<div class="replay-title"><small>${record.id}</small><h3>第 ${record.roundNumber} 局 · SEED ${record.seed}</h3><span>${record.status === "finished" ? "已结束" : "进行中"} · ${record.eventCount} 个事件</span></div>
-    ${record.rankings?.length ? `<ol class="mini-ranking">${record.rankings.map((row) => `<li><b>${row.rank}</b><span>${row.name}</span><strong>${row.score.toLocaleString()}</strong></li>`).join("")}</ol>` : ""}
+    ${record.rankings?.length ? `<ol class="mini-ranking">${record.rankings.map((row) => `<li>${modelMark(row.id,"mini")}<b>${row.rank}</b><span>${modelAsset(row.id).name}</span><strong>${row.score.toLocaleString()}</strong></li>`).join("")}</ol>` : ""}
     <div class="timeline">${record.events.map((event) => { const copy = eventCopy(event, record.players); return `<article><i>${event.sequence}</i><div><b>${copy.player}</b><span>${copy.action}</span></div><small>巡目 ${event.turn}</small></article>`; }).join("")}</div>`;
 }
 
@@ -128,7 +128,7 @@ function reportSvg() {
   const portrait = reportRatio === "portrait";
   const width = portrait ? 1080 : 1600;
   const height = portrait ? 1920 : 900;
-  const rows = reportRows();
+  const rows = reportRows().map(row=>({...row,name:`${modelAsset(row.id).monogram} · ${modelAsset(row.id).name}`,model:`${row.model} · ${modelAsset(row.id).status}`}));
   const startY = portrait ? 730 : 360;
   const gap = portrait ? 180 : 105;
   const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[character]);
@@ -146,7 +146,7 @@ document.querySelector("#fairness-button").addEventListener("click", () => {
   fetch("/api/fairness").then(r=>r.json()).then(data=>{const first=data.snapshots[0];document.querySelector("#fairness-panel").insertAdjacentHTML("beforeend",`<section class="prompt-audit"><b>统一公共 Prompt · ${first.promptVersion}</b><code>SHA-256 ${first.promptHash}</code><pre>${first.prompt}</pre><button id="copy-prompt" class="secondary">复制 Prompt</button><p>8/8 席哈希一致。温度 ${first.parameters.temperature} · 超时 ${first.parameters.timeoutMs}ms · 重试 ${first.parameters.retries} · 托管 ${first.parameters.fallback}</p><small>同 Prompt 不等于厂商底层能力相同；平台保证输入与约束一致。传输差异仅限 endpoint、认证头和模型标识。</small></section>`);document.querySelector("#copy-prompt").onclick=()=>navigator.clipboard.writeText(first.prompt);}).catch(()=>{});
 });
 document.querySelector("#fairness-close").addEventListener("click", () => document.querySelector("#fairness-panel").classList.add("hidden"));
-document.querySelector("#rules-button").addEventListener("click",async()=>{const data=await(await fetch("/api/rules")).json();document.querySelector("#rules-content").innerHTML=Object.entries(data.rules).map(([key,value])=>`<article><b>${key.toUpperCase()}</b><p>${value}</p></article>`).join("");document.querySelector("#rules-panel").classList.remove("hidden");});
+document.querySelector("#rules-button").addEventListener("click",async()=>{const data=await(await fetch("/api/rules")).json();document.querySelector("#rules-content").innerHTML=`<figure class="opening-diagram" aria-label="骰子定庄与开门图示"><div class="wall-label north">北墙 18墩×2</div><div class="wall-label east">东墙 18墩×2</div><div class="wall-label south">南墙 18墩×2</div><div class="wall-label west">西墙 18墩×2</div><div class="dice-demo">🎲 seed → 两骰<br><b>定庄 → 数墙 → 定墩开门</b><br><span>活牌端顺序摸 · 尾部14张补牌端</span></div><i class="break-marker">开门</i></figure>`+Object.entries(data.rules).map(([key,value])=>`<article><b>${key.toUpperCase()}</b><p>${value}</p></article>`).join("");document.querySelector("#rules-panel").classList.remove("hidden");});
 document.querySelector("#rules-close").addEventListener("click",()=>document.querySelector("#rules-panel").classList.add("hidden"));
 document.querySelector("#report-button").addEventListener("click", () => { result.classList.add("hidden"); reportPanel.classList.remove("hidden"); renderReport(); });
 document.querySelector("#report-close").addEventListener("click", () => reportPanel.classList.add("hidden"));
