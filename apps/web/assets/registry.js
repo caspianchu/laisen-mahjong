@@ -1,0 +1,5 @@
+const labels=[...Array.from({length:9},(_,i)=>`${i+1}万`),...Array.from({length:9},(_,i)=>`${i+1}筒`),...Array.from({length:9},(_,i)=>`${i+1}条`),"东","南","西","北","中","发","白","春","夏","秋","冬","梅","兰","竹","菊"];
+export const ASSET_MANIFEST={version:"arena-original-vector-v1",source:"Mahjong Arena project-original code-native vectors",license:"Project-original; no third-party assets",attribution:"Laisen Mahjong Arena",retrieved_at:"2026-07-17",checksum:"sha256:registry-v1-42-tiles-8-placeholders",variants:["dark","light","2x"],fallback:"semantic text label"};
+export const MODEL_ASSETS={deepseek:["DS","DeepSeek"],qwen:["QW","Qwen"],kimi:["KM","Kimi"],ernie:["ER","ERNIE"],doubao:["DB","豆包"],glm:["GL","GLM"],minimax:["MM","MiniMax"],hunyuan:["HY","腾讯混元"]};
+export function tileAsset(id){return {assetId:`tile-${id}`,label:labels[id]||"?",kind:id<27?["wan","dot","bamboo"][Math.floor(id/9)]:id<34?"honor":"flower",fallback:labels[id]||"?"};}
+export function modelAsset(id){const [monogram,name]=MODEL_ASSETS[id]||["AI",id];return {assetId:`model-${id}-placeholder`,monogram,name,provider:"Mock provider",status:"品牌占位",...ASSET_MANIFEST};}

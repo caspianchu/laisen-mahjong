@@ -1,3 +1,4 @@
+import { modelAsset, tileAsset } from "./assets/registry.js";
 const scoreboard = document.querySelector("#scoreboard");
 const table = document.querySelector("#table");
 const feed = document.querySelector("#feed");
@@ -21,19 +22,22 @@ function render(state) {
   document.querySelector("#rules").textContent = state.rulesVersion;
   scoreboard.innerHTML = state.players.map((player) => `
     <article class="score ${player.seat === state.currentSeat && state.status === "playing" ? "active" : ""}">
-      <span class="seat">${seatNames[player.seat]}</span><div><b>${player.name}</b><small>${player.model}</small></div><strong>${player.score.toLocaleString()}</strong>
+      <span class="model-logo" title="${modelAsset(player.id).status}">${modelAsset(player.id).monogram}</span><span class="seat">${seatNames[player.seat]}</span><div><b>${modelAsset(player.id).name}</b><small>${player.model}</small></div><strong>${player.score.toLocaleString()}</strong>
     </article>`).join("");
   table.querySelectorAll(".player").forEach((node) => node.remove());
   state.players.forEach((player) => {
     const node = document.createElement("div");
     node.className = `player seat-${player.seat}`;
     node.innerHTML = `<div class="identity"><b>${player.name}</b><small>${seatNames[player.seat]}家 · ${player.hand.length} 张</small></div>
-      <div class="tiles">${player.hand.map((tile) => `<span class="tile ${tile.id >= 27 ? "honor" : ""}">${tile.label}</span>`).join("")}</div>
+      <div class="tiles">${player.hand.map((tile) => {const asset=tileAsset(tile.id);return `<span class="tile ${asset.kind}" data-asset-id="${asset.assetId}" aria-label="${asset.label}"><i>${asset.label.replace(/[万筒条]/,"")}</i><small>${asset.label.match(/[万筒条]/)?.[0]||""}</small></span>`;}).join("")}</div>
       <div class="melds">${(player.melds || []).map((meld) => `<span><b>${{chi:"吃",pong:"碰",kong:"杠"}[meld.type]||meld.type}</b>${meld.tiles.map(tile=>`<i>${tile.label}</i>`).join("")}</span>`).join("")}</div>
       <div class="flowers">${(player.flowers || []).map((tile) => `<i>花 ${["春","夏","秋","冬","梅","兰","竹","菊"][tile-34]}</i>`).join("")}</div>
       <div class="discards">${player.discard.slice(-8).map((tile) => `<i>${tile}</i>`).join("")}</div>`;
     table.append(node);
   });
+  table.querySelectorAll(".wall-side").forEach(node=>node.remove());
+  (state.wall?.sides||[]).forEach(side=>{const node=document.createElement("div");node.className=`wall-side wall-${side.side}`;node.setAttribute("aria-label",`${seatNames[side.side]}侧牌墙 18墩`);node.innerHTML=side.stacks.map(stack=>`<i data-stack="${stack.stack}" class="layers-${stack.remaining}"><b></b><b></b></i>`).join("");table.append(node);});
+  if(state.wall){document.querySelector("#wall").textContent=`活牌 ${state.wall.liveRemaining} · 补牌 ${state.wall.replacementRemaining}`;document.querySelector("#seed").textContent=`🎲 ${state.wall.dice.join("+")} · 开门 ${seatNames[state.wall.opening.side]}${state.wall.opening.stack+1}墩 · SEED ${state.seed}`;}
   feed.innerHTML = [...state.events].reverse().map((event) => {
     const player = event.seat === undefined ? "系统" : state.players[event.seat]?.name;
     const copy = event.type === "discard" ? `打出 ${event.tileLabel}` : event.type === "fallback" ? `触发托管 · ${event.reason}` : event.type === "action_rejected" ? `拒绝非法动作 · ${event.reason}` : event.type === "match_finished" ? "比赛结束，排名已锁定" : event.type === "match_started" ? "牌局创建" : event.type === "agent_error" ? "决策器异常" : "摸牌思考中";
