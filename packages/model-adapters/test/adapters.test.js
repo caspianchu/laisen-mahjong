@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { assertUniformFairness, DeepSeekProvider, fairnessSnapshot, PROMPT_HASH, ProviderError, providersFromEnv } from "../src/index.js";
+import { assertUniformFairness, DeepSeekProvider, fairnessSnapshot, MockProvider, PROMPT_HASH, ProviderError, providersFromEnv } from "../src/index.js";
 
 async function fakeApi(handler) {
   const server = createServer(handler);
@@ -50,3 +50,4 @@ test("configuration falls back every unconfigured remote seat to Mock", () => {
   assert.match(providers[0].id, /fallback/);
 });
 test("all eight seats share one prompt hash and tampering blocks start",()=>{const seats=Array.from({length:8},(_,i)=>fairnessSnapshot(`model-${i}`));assert.equal(new Set(seats.map(s=>s.promptHash)).size,1);assert.equal(seats[0].promptHash,PROMPT_HASH);assert.equal(assertUniformFairness(seats),true);seats[5].parameters.timeoutMs=1;assert.throws(()=>assertUniformFairness(seats),/model-5/);});
+test("Mock provider executes the same versioned request envelope",async()=>{const provider=new MockProvider({id:"mock-a"});const decision=await provider.decide({hand:[0,1,2],legalActions:[{type:"discard",tiles:[0,1,2]}]});assert.equal(decision.type,"discard");assert.equal(provider.requests.length,1);assert.equal(provider.requests[0].promptHash,PROMPT_HASH);assert.equal(provider.requests[0].parameters.temperature,0);});
