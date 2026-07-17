@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWall, FAN_TABLE, handValue, INITIAL_SCORE, MahjongMatch, RULES_SUMMARY, RULES_VERSION } from "../src/index.js";
+import { createWall, evaluateHand, FAN_TABLE, handValue, INITIAL_SCORE, MahjongMatch, RULES_SUMMARY, RULES_VERSION } from "../src/index.js";
 
 test("four seats start with equal visible scores", () => {
   const match = new MahjongMatch({ seed: 42 });
@@ -77,3 +77,5 @@ test("shape score values triples above loose pairs", () => {
   assert.ok(handValue([0, 0, 0, 1, 2]) > handValue([0, 0, 1, 1, 2]));
 });
 test("mainland competition baseline uses 144 tiles and fixed fan table",()=>{assert.equal(RULES_VERSION,"mainland-competition-v1");assert.equal(createWall().length,144);assert.equal(new Set(createWall().filter(t=>t>=34)).size,8);assert.ok(FAN_TABLE.length>=10);const match=new MahjongMatch({seed:5});assert.equal(match.players.every(p=>p.hand.length===13&&p.hand.every(t=>t<34)),true);});
+test("authority validates chi pong kong and winning fan settlement",()=>{const chi=new MahjongMatch({seed:1});chi.players[0].hand=[0,1,2];assert.equal(chi.applyAction(0,{type:"chi",tiles:[0,1,2]}).ok,true);assert.equal(chi.players[0].melds[0].type,"chi");const pong=new MahjongMatch({seed:1});pong.players[0].hand=[3,3,3];assert.equal(pong.applyAction(0,{type:"pong",tile:3}).ok,true);const kong=new MahjongMatch({seed:1});kong.players[0].hand=[4,4,4,4];const flowers=kong.players[0].flowers.length;assert.equal(kong.applyAction(0,{type:"kong",tile:4}).ok,true);assert.equal(kong.players[0].hand.length,1);assert.ok(kong.players[0].flowers.length>=flowers);const win=new MahjongMatch({seed:1});win.players[0].hand=[0,0,0,1,1,1,2,2,2,3,3,3,4,4];const result=win.applyAction(0,{type:"win"});assert.equal(result.ok,true);assert.ok(result.points>=8);assert.equal(evaluateHand([0,0,0,1,1,1,2,2,2,3,3,3,4,4]).valid,true);});
+test("provider draw reveals flowers through the same authority path",async()=>{const match=new MahjongMatch({seed:2});match.wall.push(0,34);const provider={id:"mock",decide:async context=>({type:"discard",tile:context.hand[0]})};await match.stepWithProvider(provider);assert.equal(match.players[0].flowers.includes(34),true);assert.equal(match.events.some(event=>event.type==="flower_revealed"),true);});

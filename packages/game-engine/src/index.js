@@ -1,7 +1,7 @@
-import { createWall, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
+import { createWall, evaluateHand, handValue, INITIAL_SCORE, MAX_TURNS, RULES_VERSION, tileLabel } from "./rules.js";
 import { runIsolatedDecision } from "./isolated-decision.js";
 
-export { createWall, FAN_TABLE, handValue, INITIAL_SCORE, RULES_VERSION, RULES_SUMMARY, tileLabel } from "./rules.js";
+export { createWall, evaluateHand, FAN_TABLE, handValue, INITIAL_SCORE, isWinningHand, RULES_VERSION, RULES_SUMMARY, tileLabel } from "./rules.js";
 
 export function mockAgentDecision({ hand, player, random }) {
   if (random() > player.strength) {
@@ -53,7 +53,7 @@ export class MahjongMatch {
     this.seed = Number(seed);
     this.random = seededRandom(seed);
     this.wall = shuffle(createWall(), this.random);
-    this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], flowers:[], discard: [] }));
+    this.players = players.map((player, seat) => ({ ...player, seat, score: INITIAL_SCORE, hand: [], flowers:[], melds:[], discard: [] }));
     this.turn = 0;
     this.currentSeat = 0;
     this.status = "playing";
@@ -75,7 +75,11 @@ export class MahjongMatch {
     if (this.status !== "playing") return this.reject(seat, "match_finished", action);
     if (seat !== this.currentSeat) return this.reject(seat, "not_your_turn", action);
     const player = this.players[seat];
-    if (!action || action.type !== "discard") return this.reject(seat, "unsupported_action", action);
+    if (!action || !["discard","chi","pong","kong","win","pass"].includes(action.type)) return this.reject(seat, "unsupported_action", action);
+    if(action.type==="pass"){this.log("pass",{seat,playerId:player.id});return {ok:true};}
+    if(action.type==="win"){const result=evaluateHand(player.hand,{melds:player.melds,flowers:player.flowers,selfDraw:true});if(!result.valid||result.points<8)return this.reject(seat,"invalid_win",action);player.score+=result.points*1000;this.log("win",{seat,playerId:player.id,points:result.points,fans:result.fans});this.finish({winnerSeat:seat});return {ok:true,points:result.points};}
+    if(action.type==="pong"||action.type==="kong"){const needed=action.type==="pong"?3:4;const tile=action.tile;if(player.hand.filter(value=>value===tile).length<needed)return this.reject(seat,"insufficient_tiles",action);for(let i=0;i<needed;i++)player.hand.splice(player.hand.indexOf(tile),1);player.melds.push({type:action.type,tiles:Array(needed).fill(tile)});this.log(action.type,{seat,playerId:player.id,tile,tileLabel:tileLabel(tile)});if(action.type==="kong")this.dealTile(player);return {ok:true};}
+    if(action.type==="chi"){const tiles=action.tiles;if(!Array.isArray(tiles)||tiles.length!==3||tiles.some(tile=>tile>=27)||tiles[1]!==tiles[0]+1||tiles[2]!==tiles[1]+1)return this.reject(seat,"invalid_chi",action);const copy=[...player.hand];for(const tile of tiles){const index=copy.indexOf(tile);if(index<0)return this.reject(seat,"insufficient_tiles",action);copy.splice(index,1);}player.hand=copy;player.melds.push({type:"chi",tiles:[...tiles]});this.log("chi",{seat,playerId:player.id,tiles:tiles.map(tileLabel)});return {ok:true};}
     const index = player.hand.indexOf(action.tile);
     if (index < 0) return this.reject(seat, "tile_not_in_hand", action);
     player.hand.splice(index, 1);
@@ -147,8 +151,7 @@ export class MahjongMatch {
   async stepWithProvider(provider, { timeoutMs = 8000 } = {}) {
     if (this.status !== "playing") return false;
     const player = this.players[this.currentSeat];
-    const drawn = this.wall.pop();
-    player.hand.push(drawn);
+    this.dealTile(player);
     player.hand.sort((a, b) => a - b);
     this.log("draw", { seat: player.seat, playerId: player.id });
     const context = {
@@ -210,9 +213,9 @@ export class MahjongMatch {
     })[0];
   }
 
-  finish() {
+  finish({winnerSeat=null}={}) {
     this.status = "finished";
-    const values = this.players.map((player) => handValue(player.hand));
+    const values = this.players.map((player) => evaluateHand(player.hand,{melds:player.melds,flowers:player.flowers,selfDraw:player.seat===winnerSeat}).points*1000);
     const average = Math.round(values.reduce((sum, value) => sum + value, 0) / 4);
     this.players.forEach((player, index) => { player.score += values[index] - average; });
     this.rankings = [...this.players]
